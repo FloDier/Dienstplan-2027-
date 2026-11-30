@@ -2347,7 +2347,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function schrittName() {
     karte('<h2>Wer bist du?</h2><p>Einmalig anmelden: Gib deinen <b>Nachnamen</b> ein, so wie er in der Brotzeit Liste steht.</p>' +
       '<input id="n" type="text" autocomplete="family-name" autocapitalize="words" placeholder="Nachname"><div class="err" id="e"></div>' +
-      '<button class="b1" id="ok">OK</button>', function ($) {
+      '<button class="b1" id="ok">OK</button><button class="lnk" id="gast">Ich bin Gast</button>', function ($) {
+      $("#gast").onclick = function () { schrittGast(); };
       function ok() {
         var t = norm($("#n").value);
         var treffer = NAMEN.filter(function (n) { return norm(n) === t; });
@@ -2416,7 +2417,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function linkOhneGast() { try { history.replaceState(null, "", location.pathname); } catch (e) {} }
   function warteBereit(fn) { var t = 0; (function w() { var I = window.ESIntern; if (I && I.bereit() && window.ESStore.get("gastNamen") !== undefined) fn(); else if (++t < 80) setTimeout(w, 250); else fn(); })(); }
   function schrittGast() {
-    karte('<h2>Willkommen als Gast! 👋</h2><p>Wie heißt du? Dein Name erscheint dann in der Brotzeit Liste und du kannst dir selbst etwas bestellen.</p>' +
+    karte('<h2>Willkommen als Gast! 👋</h2><p>Wie heißt du? Dein Name erscheint dann in der Brotzeit Liste und du kannst dir selbst etwas bestellen.</p><p>Heute schon als Gast eingetragen (z.\u00a0B. vorher im Browser)? Einfach denselben Namen eingeben.</p>' +
       '<input id="n" type="text" autocomplete="given-name" autocapitalize="words" placeholder="Dein Name"><div class="err" id="e"></div>' +
       '<button class="b1" id="ok">Als Gast eintragen</button><button class="lnk" id="wa">Ich gehöre zur Wache – normal anmelden</button>', function ($) {
       function ok() {
@@ -2425,6 +2426,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         $("#ok").disabled = true; $("#e").textContent = "";
         warteBereit(function () {
           var g = window.ESStore.get("gastNamen") || {}, o = window.ESStore.get("orders") || {};
+          var gn = function (x) { return String(x || "").trim().toLowerCase().replace(/\s+/g, " "); };
+          var alt = GAESTE.filter(function (x) { return g[x] && gn(g[x]) === gn(name); })[0];
+          if (alt && window.confirm("Heute gibt es schon den Gast „" + g[alt] + "“ (" + alt + ").\n\nBist du das? Dann bekommst du deinen Platz mit deiner Bestellung zurück.")) {
+            window.ESStore.set("anwesend", function (x) { var y = Object.assign({}, x); y[alt] = true; return y; });
+            ich = { name: alt, gast: true, anzeige: g[alt] };
+            localStorage.setItem(LS_ICH, JSON.stringify(ich));
+            linkOhneGast();
+            setTimeout(function () { location.reload(); }, 600);
+            return;
+          }
           var frei = GAESTE.filter(function (x) { return !g[x] && !o[x]; });
           if (!frei.length) { $("#ok").disabled = false; $("#e").textContent = "Alle 4 Gast-Plätze sind belegt – bitte beim Hausl melden."; return; }
           var slot = frei[0];
