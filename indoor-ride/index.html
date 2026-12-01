@@ -514,7 +514,8 @@ ROUTES.splice(4, 0,
 let route = ROUTES[0];
 function elevAt(d){ const L=route.len; d=((d%L)+L)%L; const x=d/route.step, i=Math.floor(x), f=x-i;
   return route.el[i]*(1-f) + route.el[Math.min(i+1,route.el.length-1)]*f; }
-function curvAt(d){ const L=route.len; d=((d%L)+L)%L; return route.cv[Math.floor(d/route.step)]||0; }
+function curvAt(d){ const L=route.len; d=((d%L)+L)%L; const x=d/route.step, i=Math.floor(x), f=x-i, c=route.cv;
+  return (c[i]||0)*(1-f) + (c[Math.min(i+1,c.length-1)]||0)*f; }
 function gradeAt(d){ return (elevAt(d+5)-elevAt(d-5))/10*100; }
 
 /* ---------------- Workouts ---------------- */
@@ -761,8 +762,8 @@ async function uploadLast(){
 const cv=$('world'), ctx=cv.getContext('2d');
 let crank=0;
 function resize(){
-  const dpr=window.devicePixelRatio||1;
-  for(const c of [cv,$('profile'),$('chart')]){ const r=c.getBoundingClientRect(); c.width=Math.max(1,r.width*dpr); c.height=Math.max(1,r.height*dpr); c.getContext('2d').setTransform(dpr,0,0,dpr,0,0); }
+  const dprAll=window.devicePixelRatio||1;
+  for(const c of [cv,$('profile'),$('chart')]){ const dpr=c===cv?Math.min(2,dprAll):dprAll; const r=c.getBoundingClientRect(); c.width=Math.max(1,r.width*dpr); c.height=Math.max(1,r.height*dpr); c.getContext('2d').setTransform(dpr,0,0,dpr,0,0); }
   drawProfile(); drawChart();
 }
 const hash = k => { const x=Math.sin(k*127.1+311.7)*43758.5453; return x-Math.floor(x); };
@@ -861,8 +862,10 @@ const THEMES = {
   alpen: {sky:['#1b2f4d','#e9965a','#f4c08a'], fog:'#c9a88a', m1:'#6d6a8e', m2:'#4f6a78', g1:'2f6b3e', g2:'2a6238', t1:'1f4d35', t2:'2a6040', trunk:'3b2a1c', round:false},
   med:   {sky:['#3d78b8','#9cc6e6','#e8dcc0'], fog:'#d8ccb0', m1:'#9a8f8a', m2:'#7d8a6e', g1:'b3a36a', g2:'a8985f', t1:'4f6b33', t2:'6f7f45', trunk:'5a4632', round:true}
 };
-const lerpCol = (a,b,t) => { const pa=a.match(/\w\w/g).map(x=>parseInt(x,16)), pb=b.match(/\w\w/g).map(x=>parseInt(x,16));
-  return 'rgb('+pa.map((v,i)=>Math.round(v+(pb[i]-v)*t)).join(',')+')'; };
+const colCache=new Map();
+const lerpCol = (a,b,t) => { const q=Math.round(t*48), key=a+b+q; let r=colCache.get(key); if(r) return r;
+  const pa=a.match(/\w\w/g).map(x=>parseInt(x,16)), pb=b.match(/\w\w/g).map(x=>parseInt(x,16));
+  r='rgb('+pa.map((v,i)=>Math.round(v+(pb[i]-v)*q/48)).join(',')+')'; colCache.set(key,r); return r; };
 function renderPov(dt){
   const w=cv.clientWidth, h=cv.clientHeight; if(!w||!h) return;
   const T=THEMES[route.theme||'alpen'];
@@ -890,10 +893,10 @@ function renderPov(dt){
 
   // Straßensegmente projizieren (nah -> fern)
   const base=Math.floor(d0/POV.seg), off=d0-base*POV.seg;
-  const P=[]; let x=0, dx=0;
+  const P=[]; let x=0, dx=0, zPrev=0;
   for(let n=0;n<=POV.n;n++){
-    const d=(base+n)*POV.seg, z=Math.max(0.6, n*POV.seg-off);
-    if(n>0){ dx+=curvAt(d)*POV.seg; x+=dx*POV.seg; }
+    const d=(base+n)*POV.seg, zr=n*POV.seg-off, z=Math.max(0.6, zr);
+    if(zr>0){ const dz=zr-zPrev, c=curvAt(d0+(zPrev+zr)/2); x+=dx*dz+0.5*c*dz*dz; dx+=c*dz; zPrev=zr; }
     const sc=k0/z, y=elevAt(d)*POV.ex-camY;
     P.push({d, z, sc, x, sx:w/2+(x-POV.camX)*sc, sy:horizon-y*sc});
   }
