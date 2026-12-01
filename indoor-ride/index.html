@@ -173,6 +173,19 @@
     <label for="inPacer">Pacer-Tempo (W/kg)</label><input id="inPacer" type="number" min="0" max="6" step="0.1">
   </div>
   <p class="note">Die FTP bestimmt die Wattvorgaben in den Workouts und die Zonenfarben. Den Wert kannst du mit dem Workout „Ramp-Test“ ermitteln. Das Körpergewicht geht in die Tempo-Physik und die W/kg ein. Den Pacer auf 0 stellen, um ihn auszublenden.</p>
+  <h3 style="margin:1.2rem 0 .4rem">Strava-Verbindung</h3>
+  <p class="note" id="stvStatus">Nicht verbunden.</p>
+  <details id="stvSetup"><summary class="note" style="cursor:pointer">Einrichtung (einmalig, ca. 5 Minuten)</summary>
+  <p class="note">1. Am besten am Computer <b>strava.com/settings/api</b> öffnen und eine App anlegen.<br>
+  2. Name z. B. „Winterkurbel“, Kategorie „Training“, Website: <span id="stvSite"></span><br>
+  3. Bei <b>Autorisierungs-Callback-Domain</b> genau eintragen: <b id="stvDomain"></b><br>
+  4. Danach zeigt Strava eine <b>Client-ID</b> (Zahl) und ein <b>Client-Secret</b> an. Beide hier eintragen.<br>
+  Die beiden Werte bleiben nur auf diesem Gerät gespeichert und landen nie im Repo.</p>
+  <div class="form">
+    <label for="inStvId">Client-ID</label><input id="inStvId" inputmode="numeric" autocomplete="off">
+    <label for="inStvSecret">Client-Secret</label><input id="inStvSecret" type="password" autocomplete="off">
+  </div></details>
+  <div style="display:flex;gap:.5rem;margin:.6rem 0 1rem;flex-wrap:wrap"><button class="btn" id="btnStvConnect">🔗 Mit Strava verbinden</button><button class="btn" id="btnStvDisconnect">Trennen</button></div>
   <div style="display:flex;justify-content:flex-end;gap:.5rem"><button class="btn" id="btnSetCancel">Abbrechen</button><button class="btn primary" id="btnSetSave">Speichern</button></div>
 </dialog>
 
@@ -203,7 +216,8 @@
   <p class="note" id="sumNote"></p>
   <div style="display:flex;justify-content:flex-end;gap:.5rem;flex-wrap:wrap">
     <button class="btn" id="btnSumClose">Schließen</button>
-    <button class="btn primary" id="btnExport">⬇ TCX exportieren (Strava / Garmin Connect)</button>
+    <button class="btn" id="btnExport">⬇ TCX-Datei</button>
+    <button class="btn primary" id="btnStvUpload">⬆ Zu Strava hochladen</button>
   </div>
 </dialog>
 
@@ -553,7 +567,8 @@ function stopRide(){
   ride.state='idle'; updateButtons();
   if(BT.ftmsCP) ftmsSetPower(0);
   const r = summarize(ride.samples, ride.startTime, ride.workout);
-  try{ store.set('wk_lastRide', JSON.stringify({start:ride.startTime, samples:ride.samples, workout:ride.workout?.name||null, ramp:!!ride.workout?.ramp})); }catch(e){}
+  if(r){ r.route=route.name; r.workoutName=ride.workout?.name||null; }
+  try{ store.set('wk_lastRide', JSON.stringify({start:ride.startTime, samples:ride.samples, workout:ride.workout?.name||null, ramp:!!ride.workout?.ramp, route:route.name})); }catch(e){}
   showSummary(r);
 }
 function updateButtons(){
@@ -615,16 +630,19 @@ function showSummary(r){
     t('IF', r.IF.toFixed(2)), t('TSS', Math.round(r.tss)), t('Arbeit', Math.round(r.kj)+' kJ'),
     t('Ø HF', r.avgHr?Math.round(r.avgHr)+' bpm':'--'), t('Max HF', r.maxHr||'--'), t('Ø Kadenz', r.avgCad?Math.round(r.avgCad)+' rpm':'--')
   ].join('');
-  let note = 'Der TCX-Export enthält Leistung, Herzfrequenz, Trittfrequenz, Tempo und Höhe. Lade die Datei in Strava („Manuell hochladen“) oder in Garmin Connect („Importieren“) hoch. In Strava stellst du die Sportart danach auf „Virtuelle Radfahrt“.';
+  let note = r.uploaded ? `✓ Bereits zu Strava hochgeladen. <a href="https://www.strava.com/activities/${r.uploaded}" target="_blank" style="color:var(--acc)">In Strava öffnen</a>`
+    : stv.connected() ? '„Zu Strava hochladen“ legt die Fahrt als <b>Virtuelle Radfahrt</b> mit Watt, Puls und Trittfrequenz in deinem Strava-Konto an.'
+    : 'Für den direkten Upload einmal unter ⚙ Einstellungen Strava verbinden. Alternativ die TCX-Datei in Garmin Connect oder auf strava.com („Hochladen“) importieren.';
   if(r.ramp && r.best60>0){
     const ftp=Math.round(r.best60*0.75);
     note = `<b>Ramp-Test: Beste Minute ${Math.round(r.best60)} W → geschätzte FTP ${ftp} W</b> (75 % der besten Minute). <a href="#" id="lnkFtp" style="color:var(--acc)">Als FTP übernehmen</a><br><br>`+note;
   }
   $('sumNote').innerHTML = note;
   const l=$('lnkFtp'); if(l) l.onclick = e => { e.preventDefault(); S.ftp=Math.round(r.best60*.75); saveSettings(); showBanner(`FTP auf ${S.ftp} W gesetzt`); };
+  const ub=$('btnStvUpload'); ub.disabled=!!r.uploaded; ub.textContent = r.uploaded ? '✓ Hochgeladen' : '⬆ Zu Strava hochladen';
   $('dlgSummary').showModal();
 }
-function exportTcx(r){
+function buildTcx(r){
   const iso = d => d.toISOString().replace(/\.\d{3}Z$/,'Z');
   const t0 = r.start.getTime();
   const pts = r.samples.map(s=>`<Trackpoint><Time>${iso(new Date(t0+s.t*1000))}</Time><AltitudeMeters>${s.alt}</AltitudeMeters><DistanceMeters>${s.d}</DistanceMeters>`+
@@ -638,10 +656,105 @@ function exportTcx(r){
 ${pts}
 </Track></Lap><Creator xsi:type="Device_t" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Name>Winterkurbel</Name><UnitId>0</UnitId><ProductID>0</ProductID><Version><VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor></Version></Creator></Activity></Activities>
 </TrainingCenterDatabase>`;
+  return xml;
+}
+function exportTcx(r){
+  const xml=buildTcx(r);
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([xml],{type:'application/vnd.garmin.tcx+xml'}));
   a.download=`winterkurbel_${r.start.toISOString().slice(0,16).replace(/[:T]/g,'-')}.tcx`;
   document.body.appendChild(a); a.click(); a.remove();
+}
+
+
+/* ---------------- Strava: Verbindung & Upload ----------------
+   OAuth mit eigener Strava-API-App des Nutzers. Client-ID/Secret und Tokens liegen nur im localStorage dieses Geräts. */
+const stv = {
+  cfg(){ try{ return JSON.parse(store.get('wk_strava')||'{}'); }catch(e){ return {}; } },
+  save(c){ store.set('wk_strava', JSON.stringify(c)); },
+  connected(){ const c=this.cfg(); return !!c.refresh_token; },
+  redirect(){ return location.origin + location.pathname; },
+  connect(){
+    const c=this.cfg(); c.id=$('inStvId').value.trim()||c.id; c.secret=$('inStvSecret').value.trim()||c.secret; this.save(c);
+    if(!c.id||!c.secret){ $('stvSetup').open=true; showBanner('Bitte zuerst Client-ID und Client-Secret eintragen'); return; }
+    location.href='https://www.strava.com/oauth/authorize?client_id='+encodeURIComponent(c.id)+'&response_type=code&approval_prompt=auto&scope=activity:write,read'
+      +'&redirect_uri='+encodeURIComponent(this.redirect());
+  },
+  async tokenRequest(params){
+    const c=this.cfg();
+    const res=await fetch('https://www.strava.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams(Object.assign({client_id:c.id, client_secret:c.secret}, params))});
+    const j=await res.json().catch(()=>({}));
+    if(!res.ok||!j.access_token) throw new Error(j.message||('Strava-Anmeldung fehlgeschlagen ('+res.status+')'));
+    Object.assign(c,{access_token:j.access_token, refresh_token:j.refresh_token, expires_at:j.expires_at});
+    if(j.athlete) c.athlete=((j.athlete.firstname||'')+' '+(j.athlete.lastname||'')).trim();
+    this.save(c); return c;
+  },
+  async handleCallback(){
+    const q=new URLSearchParams(location.search);
+    if(!q.has('code') && !q.has('error')) return;
+    history.replaceState(null,'',this.redirect());
+    if(q.get('error')){ showBanner('Strava-Verbindung abgebrochen'); return; }
+    if(!(q.get('scope')||'').includes('activity:write')){ showBanner('Bitte beim Verbinden das Hochladen von Aktivitäten erlauben'); return; }
+    try{ const c=await this.tokenRequest({code:q.get('code'), grant_type:'authorization_code'}); showBanner('✓ Mit Strava verbunden'+(c.athlete?' als '+c.athlete:'')); }
+    catch(e){ showBanner(e.message); }
+    updateStvUi();
+  },
+  async token(){
+    let c=this.cfg(); if(!c.refresh_token) throw new Error('Nicht mit Strava verbunden');
+    if(!c.access_token || Date.now()/1000 > (c.expires_at||0)-120) c=await this.tokenRequest({refresh_token:c.refresh_token, grant_type:'refresh_token'});
+    return c.access_token;
+  },
+  async upload(r, onStatus){
+    const tok=await this.token();
+    const name='Winterkurbel'+(r.route?' · '+r.route.split(' · ')[0]:'')+(r.workoutName?' · '+r.workoutName.split(' · ')[0]:'');
+    const desc=`Indoor-Training mit Winterkurbel\n${(r.dist/1000).toFixed(1)} km · ${Math.round(r.avgP)} W Ø · NP ${Math.round(r.np)} W · TSS ${Math.round(r.tss)}`+(r.route?`\nStrecke: ${r.route}`:'');
+    const fd=new FormData();
+    fd.append('file', new Blob([buildTcx(r)],{type:'application/xml'}), 'winterkurbel.tcx');
+    fd.append('data_type','tcx'); fd.append('name',name); fd.append('description',desc); fd.append('trainer','1');
+    fd.append('external_id','winterkurbel-'+r.start.getTime());
+    onStatus('Lade hoch …');
+    let res=await fetch('https://www.strava.com/api/v3/uploads',{method:'POST',headers:{Authorization:'Bearer '+tok},body:fd});
+    let j=await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error(j.message||('Upload fehlgeschlagen ('+res.status+')'));
+    for(let i=0;i<30 && !j.activity_id && !j.error;i++){
+      onStatus('Strava verarbeitet die Fahrt …');
+      await new Promise(ok=>setTimeout(ok,2000));
+      res=await fetch('https://www.strava.com/api/v3/uploads/'+j.id,{headers:{Authorization:'Bearer '+tok}});
+      j=await res.json().catch(()=>({}));
+    }
+    if(j.error){
+      const dup=/duplicate/i.exec(j.error);
+      throw new Error(dup?'Diese Fahrt ist schon in Strava vorhanden':'Strava: '+j.error);
+    }
+    if(!j.activity_id) throw new Error('Strava braucht länger – die Fahrt erscheint gleich in deinem Feed');
+    // Sportart auf „Virtuelle Radfahrt“ setzen
+    await fetch('https://www.strava.com/api/v3/activities/'+j.activity_id,{method:'PUT',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},
+      body:JSON.stringify({sport_type:'VirtualRide', trainer:true})}).catch(()=>{});
+    return j.activity_id;
+  }
+};
+function updateStvUi(){
+  const c=stv.cfg();
+  $('stvStatus').innerHTML = c.refresh_token ? `✓ Verbunden${c.athlete?' als <b>'+c.athlete+'</b>':''}. Fahrten können direkt hochgeladen werden.` : 'Nicht verbunden.';
+  $('btnStvDisconnect').style.display = c.refresh_token ? '' : 'none';
+  $('btnStvConnect').textContent = c.refresh_token ? '🔗 Neu verbinden' : '🔗 Mit Strava verbinden';
+  $('stvSetup').open = !c.id;
+  $('inStvId').value=c.id||''; $('inStvSecret').value=c.secret||'';
+  $('stvDomain').textContent=location.hostname||'(Seite über https öffnen)';
+  $('stvSite').textContent=location.origin;
+}
+async function uploadLast(){
+  const r=lastSummary; if(!r) return;
+  if(!stv.connected()){ $('dlgSummary').close(); $('btnSettings').click(); showBanner('Bitte zuerst Strava verbinden'); return; }
+  const b=$('btnStvUpload'); b.disabled=true;
+  try{
+    const id=await stv.upload(r, t=>b.textContent=t);
+    r.uploaded=id;
+    try{ const o=JSON.parse(store.get('wk_lastRide')||'null'); if(o && new Date(o.start).getTime()===r.start.getTime()){ o.uploaded=id; store.set('wk_lastRide',JSON.stringify(o)); } }catch(e){}
+    b.textContent='✓ Hochgeladen';
+    $('sumNote').innerHTML=`✓ In Strava gespeichert als Virtuelle Radfahrt. <a href="https://www.strava.com/activities/${id}" target="_blank" style="color:var(--acc)">In Strava öffnen</a>`;
+  }catch(e){ b.disabled=false; b.textContent='⬆ Erneut versuchen'; $('sumNote').textContent='⚠ '+e.message; }
 }
 
 /* ---------------- Grafik: Welt ---------------- */
@@ -1057,15 +1170,21 @@ $('btnDemo').onclick = toggleDemo;
 $('btnStart').onclick = startRide;
 $('btnPause').onclick = pauseRide;
 $('btnStop').onclick = stopRide;
-$('btnSettings').onclick = () => { $('inFtp').value=S.ftp; $('inWeight').value=S.weight; $('inMaxHr').value=S.maxHr; $('inPacer').value=S.pacerWkg; $('dlgSettings').showModal(); };
+$('btnSettings').onclick = () => { updateStvUi(); $('inFtp').value=S.ftp; $('inWeight').value=S.weight; $('inMaxHr').value=S.maxHr; $('inPacer').value=S.pacerWkg; $('dlgSettings').showModal(); };
 $('btnSetCancel').onclick = () => $('dlgSettings').close();
 $('btnSetSave').onclick = () => {
   S.ftp=clamp(+$('inFtp').value||S.ftp,50,600); S.weight=clamp(+$('inWeight').value||S.weight,30,200);
   S.maxHr=clamp(+$('inMaxHr').value||S.maxHr,120,230); S.pacerWkg=clamp(+$('inPacer').value||0,0,6);
+  const c=stv.cfg(); const id=$('inStvId').value.trim(), sec=$('inStvSecret').value.trim();
+  if(id) c.id=id; if(sec) c.secret=sec; stv.save(c);
   saveSettings(); $('dlgSettings').close(); drawProfile(); drawChart();
 };
 $('btnSumClose').onclick = () => $('dlgSummary').close();
 $('btnExport').onclick = () => lastSummary && exportTcx(lastSummary);
+$('btnStvUpload').onclick = uploadLast;
+$('btnStvConnect').onclick = () => stv.connect();
+$('btnStvDisconnect').onclick = () => { const c=stv.cfg(); delete c.access_token; delete c.refresh_token; delete c.athlete; stv.save(c); updateStvUi(); showBanner('Strava getrennt'); };
+stv.handleCallback();
 function applyView(){ $('btnView').textContent = S.view==='pov' ? '👁 Ansicht: POV' : '👁 Ansicht: Seite'; }
 $('btnView').onclick = () => { S.view = S.view==='pov' ? 'side' : 'pov'; saveSettings(); applyView(); };
 applyView();
@@ -1074,7 +1193,9 @@ $('btnCalMeasure').onclick = measureCal;
 $('btnCalClose').onclick = () => { S.lvlMax=clamp(+$('inLvlMax').value||S.lvlMax,5,200); S.recBase=clamp(+$('inRecBase').value||S.recBase,40,100); saveSettings(); $('dlgCal').close(); };
 $('btnLast').onclick = () => {
   const raw=store.get('wk_lastRide'); if(!raw){ showBanner('Noch keine Fahrt gespeichert'); return; }
-  const o=JSON.parse(raw); showSummary(summarize(o.samples, o.start, o.ramp?{ramp:true}:null));
+  const o=JSON.parse(raw); const r=summarize(o.samples, o.start, o.ramp?{ramp:true}:null);
+  if(r){ r.route=o.route||''; r.workoutName=o.workout; r.uploaded=o.uploaded||null; }
+  showSummary(r);
 };
 window.addEventListener('keydown', e => { if(e.code==='Space' && !e.target.closest('dialog')){ e.preventDefault(); ride.state==='running'?pauseRide():startRide(); } });
 window.addEventListener('beforeunload', e => { if(ride.state!=='idle'){ e.preventDefault(); e.returnValue=''; } });
