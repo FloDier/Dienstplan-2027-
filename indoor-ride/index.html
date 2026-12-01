@@ -43,7 +43,13 @@
   #hudWorkout .v{font-size:2.2rem}
   #hint{font-weight:800;font-size:1.05rem;margin-top:.2rem;min-height:1.3rem}
   #hudRight{top:.75rem;right:.75rem;display:flex;flex-direction:column;gap:.5rem;align-items:flex-end}
-  #banner{position:absolute;left:50%;bottom:1rem;transform:translateX(-50%);background:rgba(14,22,33,.9);
+  #recBox{bottom:.75rem;left:50%;transform:translateX(-50%);text-align:center;min-width:19rem;display:none}
+  #recBox .v{font-size:1.5rem}
+  #recBox .lvl{color:var(--acc)}
+  #recNext{font-size:.85rem;color:var(--txt);margin-top:.15rem}
+  #calTable{width:100%;border-collapse:collapse;margin:.6rem 0;font-size:.9rem}
+  #calTable td,#calTable th{border-bottom:1px solid var(--line);padding:.3rem;text-align:left}
+  #banner{position:absolute;left:50%;bottom:7.5rem;transform:translateX(-50%);background:rgba(14,22,33,.9);
     border:1px solid var(--acc);border-radius:.6rem;padding:.5rem 1rem;display:none;pointer-events:none;font-weight:600}
   #bottom{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;padding:.5rem .75rem;background:var(--panel);border-top:1px solid var(--line)}
   #bottom canvas{width:100%;height:90px;display:block;background:var(--bg);border-radius:.4rem}
@@ -59,11 +65,40 @@
   .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:1rem 0}
   .note{font-size:.85rem;color:var(--mut);line-height:1.45}
   #btWarn{display:none;background:#3a2a12;border-bottom:1px solid var(--warn);padding:.5rem .75rem;font-size:.9rem}
-  @media (max-width:760px){
-    #hudMain{grid-template-columns:repeat(2,auto)}
-    .tile .v{font-size:1.3rem}.tile.big .v{font-size:1.9rem}
-    #hudWorkout{top:auto;bottom:.75rem}
-    #bottom{grid-template-columns:1fr}
+  @media (max-width:760px), (max-height:500px){
+    header{gap:.3rem;padding:.35rem .5rem}
+    header h1{font-size:.95rem;margin-right:.3rem}
+    .btn{padding:.3rem .5rem;font-size:.8rem}
+    #btWarn{font-size:.75rem;padding:.3rem .5rem}
+    #hudMain{top:.4rem;left:.4rem;grid-template-columns:repeat(3,auto);gap:.3rem}
+    #hudRight{top:.4rem;right:.4rem}
+    #hudRight .tile:not(:first-child){display:none}
+    .tile{min-width:0;padding:.2rem .45rem;border-radius:.45rem}
+    .tile .l{font-size:.58rem}
+    .tile .v{font-size:1.05rem}.tile.big .v{font-size:1.35rem}
+    .tile .v small{font-size:.6rem}
+    .tile .s{display:none}
+    #hudWorkout{top:auto;bottom:4.6rem;min-width:0;width:calc(100% - .8rem)}
+    #hudWorkout .v{font-size:1.3rem}
+    #hint{font-size:.85rem}
+    #recBox{bottom:.4rem;min-width:0;width:calc(100% - .8rem)}
+    #recBox .v{font-size:1.05rem}
+    #recNext{font-size:.72rem}
+    #banner{bottom:auto;top:40%;font-size:.85rem}
+    #bottom{grid-template-columns:1fr;padding:.35rem .5rem}
+    #bottom > div:last-child{display:none}
+    #bottom canvas{height:44px}
+    .cap{font-size:.6rem}
+    footer{gap:.3rem;padding:.35rem .5rem}
+    footer label{font-size:.75rem}
+    select{padding:.25rem .3rem;font-size:.8rem;max-width:9.5rem}
+  }
+  @media (max-width:760px){ #hudMain{grid-template-columns:repeat(2,auto)} }
+  @media (max-height:500px){
+    #bottom{display:none}
+    #hudWorkout{top:.4rem;bottom:auto;width:auto;min-width:10rem}
+    #recBox{width:auto;max-width:72%}
+    #recNext span{display:none}
   }
 </style>
 </head>
@@ -76,6 +111,8 @@
       <button class="btn" id="btnHr"><span class="dot" id="dotHr"></span>Herzfrequenz</button>
       <button class="btn" id="btnDemo"><span class="dot" id="dotDemo"></span>Demo</button>
       <span class="spacer"></span>
+      <button class="btn" id="btnView">👁 Ansicht: POV</button>
+      <button class="btn" id="btnCal">🎚 Stufen</button>
       <button class="btn" id="btnLast">Letzte Fahrt</button>
       <button class="btn" id="btnSettings">⚙ Einstellungen</button>
     </header>
@@ -102,6 +139,11 @@
       <div class="tile"><div class="l">Steigung</div><div class="v" id="vGrade">0.0<small>%</small></div><div class="s" id="vGain">↑ 0 m</div></div>
       <div class="tile"><div class="l">Pacer</div><div class="v" id="vPacer">--</div><div class="s" id="vPacerS">&nbsp;</div></div>
       <div class="tile"><div class="l">Ø Leistung / NP</div><div class="v" id="vAvg">--</div><div class="s" id="vKj">0 kJ</div></div>
+    </div>
+    <div class="hud tile" id="recBox">
+      <div class="l" id="recHead">Empfehlung</div>
+      <div class="v" id="recNow">--</div>
+      <div id="recNext"></div>
     </div>
     <div id="banner"></div>
   </div>
@@ -134,6 +176,27 @@
   <div style="display:flex;justify-content:flex-end;gap:.5rem"><button class="btn" id="btnSetCancel">Abbrechen</button><button class="btn primary" id="btnSetSave">Speichern</button></div>
 </dialog>
 
+<dialog id="dlgCal">
+  <h2>Widerstandsstufen kalibrieren</h2>
+  <p class="note">Die App kann nicht wissen, welche Stufe an deinem Bike wie viel Watt ergibt. Das misst du einmal:<br>
+  1. Bike und App verbinden und einige Minuten warmfahren.<br>
+  2. Am Bike eine Stufe einstellen und hier eintragen.<br>
+  3. Gleichmäßig treten, ideal mit 80–90 rpm, und auf „15 s messen“ tippen.<br>
+  4. Das mit 3–5 Stufen wiederholen, von leicht bis schwer.<br>
+  Danach empfiehlt die App für jede Steigung und jedes Intervall die passende Stufe.</p>
+  <div class="form">
+    <label for="inCalLvl">Aktuelle Stufe am Bike</label><input id="inCalLvl" type="number" min="0" max="200">
+  </div>
+  <div style="display:flex;gap:.5rem;align-items:center;margin:.6rem 0"><button class="btn primary" id="btnCalMeasure">● 15 s messen</button><span id="calStatus" class="note"></span></div>
+  <table id="calTable"></table>
+  <div class="form">
+    <label for="inLvlMax">Höchste Stufe am Bike</label><input id="inLvlMax" type="number" min="5" max="200">
+    <label for="inRecBase">Grundtempo im Flachen (% FTP)</label><input id="inRecBase" type="number" min="40" max="100">
+  </div>
+  <p class="note">Beim Grundtempo im Flachen ist 65 % entspannte Grundlage, 75 % flottes Tempo. Bergauf rechnet die App automatisch mehr Watt und weniger rpm, bergab weniger.</p>
+  <div style="display:flex;justify-content:flex-end;gap:.5rem"><button class="btn primary" id="btnCalClose">Fertig</button></div>
+</dialog>
+
 <dialog id="dlgSummary">
   <h2 id="sumTitle">Fahrt beendet</h2>
   <div class="sum" id="sumGrid"></div>
@@ -160,7 +223,7 @@ const fmtTime = s => { s=Math.max(0,Math.floor(s)); const h=Math.floor(s/3600), 
   return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}`; };
 
 /* ---------------- Einstellungen ---------------- */
-const S = Object.assign({ftp:220, weight:75, maxHr:185, pacerWkg:2.5}, JSON.parse(localStorage.getItem('wk_settings')||'{}'));
+const S = Object.assign({ftp:220, weight:75, maxHr:185, pacerWkg:2.5, view:'pov', calib:[], lvlMax:100, recBase:65}, JSON.parse(localStorage.getItem('wk_settings')||'{}'));
 const saveSettings = () => localStorage.setItem('wk_settings', JSON.stringify(S));
 
 const ZONE_COLORS = ['--z1','--z2','--z3','--z4','--z5','--z6'].map(v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim());
@@ -168,7 +231,7 @@ function powerZone(w){ const r=w/S.ftp; return r<.55?0:r<.75?1:r<.90?2:r<1.05?3:
 function hrZone(h){ const r=h/S.maxHr; return r<.6?0:r<.7?1:r<.8?2:r<.9?3:4; }
 
 /* ---------------- Live-Sensordaten ---------------- */
-const live = { power:0, powerTs:0, hr:0, hrTs:0, cad:0, cadTs:0 };
+const live = { power:0, powerTs:0, hr:0, hrTs:0, cad:0, cadTs:0, res:null };
 const powerHist = []; // [ts, watts] für 3-s-Mittel
 function setPower(w){ const t=performance.now(); live.power=Math.max(0,w); live.powerTs=t; powerHist.push([t,live.power]); }
 function setHr(h){ if(h>0){ live.hr=h; live.hrTs=performance.now(); } }
@@ -307,7 +370,7 @@ function parseIbd(dv){
   if(f & 0x0004){ setCad(dv.getUint16(i,true)/2); i+=2; }
   if(f & 0x0008) i+=2;                            // Average Cadence
   if(f & 0x0010) i+=3;                            // Total Distance
-  if(f & 0x0020) i+=2;                            // Resistance Level
+  if(f & 0x0020){ live.res=dv.getInt16(i,true); i+=2; } // Resistance Level
   if(f & 0x0040){ const p=dv.getInt16(i,true); if(BT.powerSource==='ftms') setPower(p); i+=2; }
   if(f & 0x0080) i+=2;                            // Average Power
   if(f & 0x0100) i+=5;                            // Expended Energy
@@ -385,12 +448,16 @@ function buildRoute(def){
   const sm = el.map((_,k)=>{ let s=0,c=0; for(let j=-4;j<=4;j++){ const x=el[(k+j+N)%N]; s+=x; c++; } return s/c; });
   sm[N]=sm[0];
   const min=Math.min(...sm); for(let k=0;k<=N;k++) sm[k]=sm[k]-min+200;
-  return {name:def.name, step, el:sm, len:N*step};
+  // Kurven (Krümmung 1/m) für die Fahrersicht
+  const cr=[]; while(cr.length<=N){ const run=8+Math.floor(rnd()*30), c=rnd()<.4?0:(rnd()-.5)*2/70; for(let j=0;j<run;j++) cr.push(c); }
+  const cv=cr.slice(0,N+1).map((_,k)=>{ let s2=0; for(let j=-6;j<=6;j++) s2+=cr[(k+j+N)%N]; return s2/13; });
+  return {name:def.name, step, el:sm, cv, len:N*step};
 }
 const ROUTES = ROUTE_DEFS.map(buildRoute);
 let route = ROUTES[0];
 function elevAt(d){ const L=route.len; d=((d%L)+L)%L; const x=d/route.step, i=Math.floor(x), f=x-i;
   return route.el[i]*(1-f) + route.el[Math.min(i+1,route.el.length-1)]*f; }
+function curvAt(d){ const L=route.len; d=((d%L)+L)%L; return route.cv[Math.floor(d/route.step)]||0; }
 function gradeAt(d){ return (elevAt(d+5)-elevAt(d-5))/10*100; }
 
 /* ---------------- Workouts ---------------- */
@@ -546,6 +613,8 @@ const hash = k => { const x=Math.sin(k*127.1+311.7)*43758.5453; return x-Math.fl
 const ridge = (u,a,b,c) => Math.sin(u*1.1+a)+.5*Math.sin(u*2.3+b)+.25*Math.sin(u*4.7+c);
 
 function render(dt){
+  crank += (ride.state==='running' ? curCad()/60*2*Math.PI : 0)*dt;
+  if(S.view==='pov') return renderPov(dt);
   const w=cv.clientWidth, h=cv.clientHeight; if(!w||!h) return;
   const sc = w/260, ex = 2.4, rx = w*0.38, baseY = h*0.66;
   const d0 = ride.dist, e0 = elevAt(d0);
@@ -591,8 +660,6 @@ function render(dt){
     ctx.fillText((((d%route.len)+route.len)%route.len/1000).toFixed(1)+' km', x, y-41);
   }
   // Pacer
-  const cadNow=curCad();
-  crank += (ride.state==='running' ? cadNow/60*2*Math.PI : 0)*dt;
   if(S.pacerWkg>0 && ride.state!=='idle'){
     const px = rx + (ride.pacerDist-d0)*sc;
     if(px>-40 && px<w+40) drawRider(px, roadY(ride.pacerDist), roadY, ride.pacerDist, sc, ride.elapsed*9.4, '#9aa8ff', .6);
@@ -627,6 +694,122 @@ function drawRider(x, y, roadY, d, sc, ang, col, alpha){
   leg(ang,true);
   ctx.fillStyle='#f0c9a0'; ctx.beginPath(); ctx.arc(head[0],head[1],4.5,0,7); ctx.fill();
   ctx.fillStyle=col; ctx.beginPath(); ctx.arc(head[0],head[1]-1.5,5.2,Math.PI,0); ctx.fill();
+  ctx.restore();
+}
+
+
+/* ---------------- Grafik: Fahrersicht (POV, Pseudo-3D) ---------------- */
+const POV = {seg:4, n:360, fov:95, camH:1.45, roadW:3.4, camX:1.2, ex:1.6};
+let heading=0;
+const lerpCol = (a,b,t) => { const pa=a.match(/\w\w/g).map(x=>parseInt(x,16)), pb=b.match(/\w\w/g).map(x=>parseInt(x,16));
+  return 'rgb('+pa.map((v,i)=>Math.round(v+(pb[i]-v)*t)).join(',')+')'; };
+function renderPov(dt){
+  const w=cv.clientWidth, h=cv.clientHeight; if(!w||!h) return;
+  const horizon=h*0.44, fovR=POV.fov*Math.PI/180, k0=w/2/Math.tan(fovR/2), FOG='#c9a88a';
+  const d0=ride.dist;
+  heading += curvAt(d0)*ride.v*dt;
+  const bob = ride.state==='running' ? Math.sin(crank*2)*0.012 : 0;
+  const camY = elevAt(d0)*POV.ex + POV.camH + bob;
+
+  // Himmel + Sonne
+  const sky=ctx.createLinearGradient(0,0,0,horizon); sky.addColorStop(0,'#1b2f4d'); sky.addColorStop(.7,'#e9965a'); sky.addColorStop(1,'#f4c08a');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,w,horizon+2);
+  const sunX = w*.72 - ((heading*w/fovR)%(w*3));
+  ctx.fillStyle='rgba(255,236,190,.9)'; ctx.beginPath(); ctx.arc(((sunX%(w*1.6))+w*1.6)%(w*1.6)-w*.3, horizon*.55, h*.06, 0, 7); ctx.fill();
+  // Bergketten mit Parallaxe
+  const layer=(par,scale,amp,lift,col,seed)=>{
+    ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(0,horizon+2);
+    const off=heading*w/fovR*par;
+    for(let x=0;x<=w+8;x+=8){ const u=(x+off)/scale; ctx.lineTo(x, horizon-lift-amp*(1.4+ridge(u,seed,seed*2,seed*3))); }
+    ctx.lineTo(w,horizon+2); ctx.fill();
+  };
+  layer(.25,170,h*.06,h*.02,'#6d6a8e',1.3);
+  layer(.5,110,h*.04,0,'#4f6a78',2.1);
+  ctx.fillStyle=FOG; ctx.fillRect(0,horizon,w,h-horizon);
+
+  // Straßensegmente projizieren (nah -> fern)
+  const base=Math.floor(d0/POV.seg), off=d0-base*POV.seg;
+  const P=[]; let x=0, dx=0;
+  for(let n=0;n<=POV.n;n++){
+    const d=(base+n)*POV.seg, z=Math.max(0.6, n*POV.seg-off);
+    if(n>0){ dx+=curvAt(d)*POV.seg; x+=dx*POV.seg; }
+    const sc=k0/z, y=elevAt(d)*POV.ex-camY;
+    P.push({d, z, sc, x, sx:w/2+(x-POV.camX)*sc, sy:horizon-y*sc});
+  }
+  let maxy=h;
+  for(let n=1;n<=POV.n;n++){
+    const a=P[n-1], b=P[n]; b.clip=maxy;
+    if(b.sy>=maxy) continue;
+    const fog=clamp(1-Math.exp(-b.z/420),0,1), stripe=Math.floor(b.d/12)%2;
+    const quad=(col,wa,wb)=>{ ctx.fillStyle=col; ctx.beginPath();
+      ctx.moveTo(a.sx-wa*a.sc,a.sy+1); ctx.lineTo(a.sx+wa*a.sc,a.sy+1); ctx.lineTo(b.sx+wb*b.sc,b.sy); ctx.lineTo(b.sx-wb*b.sc,b.sy); ctx.fill(); };
+    ctx.fillStyle=lerpCol(stripe?'2f6b3e':'2a6238',FOG.slice(1),fog); ctx.fillRect(0,b.sy,w,Math.min(a.sy,maxy)-b.sy+1);
+    quad(lerpCol(stripe?'d8d8d8':'b8302a',FOG.slice(1),fog), POV.roadW*1.12, POV.roadW*1.12);
+    quad(lerpCol(stripe?'3a3f46':'363b42',FOG.slice(1),fog), POV.roadW, POV.roadW);
+    if(Math.floor(b.d/6)%2) quad(lerpCol('f0f0f0',FOG.slice(1),fog), .08, .08);
+    maxy=b.sy;
+  }
+
+  // Objekte am Rand (fern -> nah)
+  const sprites=[];
+  const dEnd=d0+POV.n*POV.seg-POV.seg;
+  for(let k=Math.floor(d0/7); k*7<dEnd; k++) for(const side of [-1,1]){
+    const hs=hash(k*2+side*.37); if(hs<.55) continue;
+    const d=k*7+hash(k+side)*5; if(d<=d0+1||d>=dEnd) continue;
+    sprites.push({d, ox:side*(POV.roadW+2.5+hash(k*3+side)*14), type:'tree', s:5+hash(k*5+side)*6, v:hash(k*7+side)});
+  }
+  for(let k=Math.ceil((d0+1)/500); k*500<dEnd; k++) sprites.push({d:k*500, ox:POV.roadW+1.4, type:'sign'});
+  if(S.pacerWkg>0 && ride.state!=='idle'){ const pd=ride.pacerDist; if(pd>d0+1.5 && pd<dEnd) sprites.push({d:pd, ox:POV.camX-.3, type:'rider'}); }
+  sprites.sort((a,b)=>b.d-a.d);
+  for(const sp of sprites){
+    const n=Math.floor((sp.d-base*POV.seg)/POV.seg); if(n<1||n>=POV.n) continue;
+    const a=P[n], b=P[n+1], t=(sp.d-a.d)/POV.seg;
+    if(b.clip===undefined) continue;
+    const sc=a.sc+(b.sc-a.sc)*t, cx=a.sx+(b.sx-a.sx)*t+sp.ox*sc, gy=a.sy+(b.sy-a.sy)*t;
+    if(cx<-200||cx>w+200) continue;
+    const fog=clamp(1-Math.exp(-(sp.d-d0)/420),0,1);
+    ctx.save(); ctx.beginPath(); ctx.rect(0,0,w,a.clip); ctx.clip();
+    if(sp.type==='tree'){
+      const H=sp.s*sc, Wd=H*.42;
+      ctx.fillStyle=lerpCol('3b2a1c',FOG.slice(1),fog); ctx.fillRect(cx-H*.03,gy-H*.25,H*.06,H*.25);
+      ctx.fillStyle=lerpCol(sp.v<.5?'1f4d35':'2a6040',FOG.slice(1),fog);
+      for(let j=0;j<3;j++){ const yb=gy-H*(.18+j*.25), ww=Wd*(1-j*.25); ctx.beginPath(); ctx.moveTo(cx,yb-H*.42); ctx.lineTo(cx-ww,yb); ctx.lineTo(cx+ww,yb); ctx.fill(); }
+    } else if(sp.type==='sign'){
+      const H=2.2*sc; ctx.fillStyle='#ddd'; ctx.fillRect(cx-.04*sc,gy-H,.08*sc,H);
+      ctx.fillStyle='#f4f4f4'; ctx.fillRect(cx-.7*sc,gy-H-.6*sc,1.4*sc,.6*sc);
+      if(sc>8){ ctx.fillStyle='#222'; ctx.font=`bold ${Math.round(.32*sc)}px system-ui`; ctx.textAlign='center';
+        ctx.fillText(((((sp.d%route.len)+route.len)%route.len)/1000).toFixed(1)+' km', cx, gy-H-.18*sc); }
+    } else drawRiderBack(cx, gy, sc, ride.elapsed*9.4);
+    ctx.restore();
+  }
+  drawCockpit(w,h);
+}
+function drawRiderBack(cx, gy, sc, ang){
+  const u=sc; // Pixel pro Meter
+  ctx.strokeStyle='#111'; ctx.lineWidth=Math.max(1,.05*u);
+  ctx.beginPath(); ctx.ellipse(cx,gy-.35*u,.03*u,.35*u,0,0,7); ctx.stroke();
+  const legs=[Math.sin(ang),Math.sin(ang+Math.PI)];
+  ctx.strokeStyle='#1c1c22'; ctx.lineWidth=Math.max(1,.09*u);
+  legs.forEach((l,i)=>{ const sx=cx+(i?.09:-.09)*u; ctx.beginPath(); ctx.moveTo(sx,gy-.95*u); ctx.lineTo(sx+(i?.04:-.04)*u,gy-(.6+l*.12)*u); ctx.lineTo(sx,gy-(.3+l*.15)*u); ctx.stroke(); });
+  ctx.fillStyle='#7f8cff'; ctx.beginPath(); ctx.ellipse(cx,gy-1.2*u,.2*u,.32*u,0,0,7); ctx.fill();
+  ctx.fillStyle='#1c1c22'; ctx.fillRect(cx-.15*u,gy-1.0*u,.3*u,.12*u);
+  ctx.fillStyle='#7f8cff'; ctx.beginPath(); ctx.arc(cx,gy-1.58*u,.13*u,Math.PI,0); ctx.fill();
+  if(u>14){ ctx.fillStyle='rgba(14,22,33,.8)'; ctx.font=`bold ${Math.round(clamp(.2*u,10,16))}px system-ui`; ctx.textAlign='center';
+    ctx.fillText('PACER', cx, gy-1.85*u); }
+}
+function drawCockpit(w,h){
+  const bob = ride.state==='running' ? Math.sin(crank*2)*1.5 : 0;
+  const cx=w/2, by=h+8+bob, bw=Math.min(w*.62,560);
+  ctx.save(); ctx.lineCap='round';
+  ctx.strokeStyle='#15181d'; ctx.lineWidth=Math.max(10,bw*.035);
+  ctx.beginPath(); ctx.moveTo(cx-bw/2,by-bw*.05); ctx.quadraticCurveTo(cx-bw*.4,by-bw*.16,cx,by-bw*.16); ctx.quadraticCurveTo(cx+bw*.4,by-bw*.16,cx+bw/2,by-bw*.05); ctx.stroke();
+  ctx.lineWidth=Math.max(12,bw*.045); ctx.beginPath(); ctx.moveTo(cx,by-bw*.16); ctx.lineTo(cx,by+20); ctx.stroke();
+  ctx.fillStyle='#d9502a';
+  for(const s of [-1,1]){ ctx.beginPath(); ctx.ellipse(cx+s*bw*.36,by-bw*.135,bw*.05,bw*.03,s*.25,0,7); ctx.fill(); }
+  ctx.fillStyle='#0d1117'; ctx.strokeStyle='#3a4552'; ctx.lineWidth=2;
+  const cw=bw*.2, ch=bw*.1; ctx.beginPath(); ctx.roundRect(cx-cw/2,by-bw*.16-ch*.9,cw,ch,6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#e8eef5'; ctx.textAlign='center'; ctx.font=`bold ${Math.round(ch*.42)}px system-ui`;
+  ctx.fillText(gradeAt(ride.dist).toFixed(1)+' %', cx, by-bw*.16-ch*.35);
   ctx.restore();
 }
 
@@ -667,6 +850,80 @@ function drawChart(){
   s.forEach((x,i)=>{ if(!x.hr) return; const y=h-(x.hr-60)/(S.maxHr-60)*h; started?g.lineTo(i*bw,y):g.moveTo(i*bw,y); started=true; });
   g.stroke();
   g.fillStyle='#8aa0b8'; g.font='10px system-ui'; g.fillText(`FTP ${S.ftp} W`, 4, fy-3);
+}
+
+
+/* ---------------- Widerstandsstufen: Kalibrierung & Empfehlung ---------------- */
+const CAD_EXP = 2; // Annahme: Wirbelstrombremse, Leistung ~ Trittfrequenz^2
+const n90 = (watts, rpm) => watts / Math.pow(Math.max(rpm,30)/90, CAD_EXP);
+function levelFor(watts, rpm){
+  const pts=[...S.calib].sort((a,b)=>a.lvl-b.lvl); if(!pts.length) return null;
+  const need=n90(watts,rpm); let lvl;
+  if(pts.length===1) lvl = need/pts[0].n*pts[0].lvl;
+  else {
+    let i=0; while(i<pts.length-2 && need>pts[i+1].n) i++;
+    const a=pts[i], b=pts[i+1], slope=(b.n-a.n)/((b.lvl-a.lvl)||1);
+    lvl = slope>0 ? a.lvl+(need-a.n)/slope : a.lvl;
+  }
+  return Math.round(clamp(lvl, 0, S.lvlMax));
+}
+function cadFor(grade){ return grade>1.5 ? Math.round(clamp(90-2.2*(grade-1),65,90)) : grade<-3 ? 95 : 90; }
+function terrainWatts(grade){ return S.ftp*clamp(S.recBase/100 + 0.05*grade, 0.35, 1.25); }
+function avgGrade(d, len=40){ return (elevAt(d+len)-elevAt(d))/len*100; }
+function recommendation(){
+  const g=avgGrade(ride.dist);
+  let watts, cad;
+  if(ride.workout && !workoutState().done){ watts=workoutState().target; cad=g>2?cadFor(g):90; }
+  else { watts=terrainWatts(g); cad=cadFor(g); }
+  return {g, watts:Math.round(watts), cad, lvl:levelFor(watts,cad)};
+}
+function fmtRec(r){
+  const arrow = r.g>1.5?'↗':r.g<-1.5?'↘':'→';
+  return `${arrow} ${r.g.toFixed(1).replace('.',',')} % · ` + (r.lvl!==null?`<span class="lvl">Stufe ${r.lvl}</span> · `:'') + `${r.watts} W · ${r.cad} rpm`;
+}
+function updateRec(){
+  const box=$('recBox');
+  if(ride.state==='idle'){ box.style.display='none'; return; }
+  box.style.display='block';
+  const r=recommendation();
+  $('recHead').textContent = (ride.workout && !workoutState().done ? 'Empfehlung (Workout)' : 'Empfehlung fürs Gelände') + (live.res!==null ? ` · Bike meldet Stufe ${live.res}` : '');
+  $('recNow').innerHTML = fmtRec(r);
+  let next='';
+  if(!(ride.workout && !workoutState().done)){
+    for(let ahead=60; ahead<=500; ahead+=20){
+      const g=avgGrade(ride.dist+ahead);
+      if(Math.abs(g-r.g)>2.5){ const w2=Math.round(terrainWatts(g)), c2=cadFor(g), l2=levelFor(w2,c2);
+        next=`in ${ahead} m: ${g>r.g?'↗':'↘'} ${g.toFixed(1).replace('.',',')} % → ${l2!==null?'Stufe '+l2+' · ':''}${w2} W · ${c2} rpm`; break; }
+    }
+  }
+  if(!S.calib.length) next = (next?next+'<br>':'') + '<span style="color:var(--mut)">Tipp: Unter „🎚 Stufen“ kalibrieren, dann zeigt die App die passende Stufe an.</span>';
+  $('recNext').innerHTML = next;
+}
+function renderCalTable(){
+  const pts=[...S.calib].sort((a,b)=>a.lvl-b.lvl);
+  $('calTable').innerHTML = pts.length
+    ? '<tr><th>Stufe</th><th>Gemessen</th><th>≙ bei 90 rpm</th><th></th></tr>' + pts.map(p=>`<tr><td>${p.lvl}</td><td>${p.w} W @ ${p.rpm} rpm</td><td>${Math.round(p.n)} W</td><td><button class="btn" data-del="${p.lvl}">✕</button></td></tr>`).join('')
+    : '<tr><td class="note">Noch keine Messpunkte.</td></tr>';
+  $('calTable').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ S.calib=S.calib.filter(p=>p.lvl!==+b.dataset.del); saveSettings(); renderCalTable(); });
+}
+let calTimer=null;
+function measureCal(){
+  const lvl=+$('inCalLvl').value;
+  if(!$('inCalLvl').value){ $('calStatus').textContent='Bitte zuerst die Stufe eintragen.'; return; }
+  if(calTimer) return;
+  const ps=[], cs=[]; let t=0;
+  $('btnCalMeasure').disabled=true;
+  calTimer=setInterval(()=>{
+    ps.push(curPower()); cs.push(curCad()); t+=.25;
+    $('calStatus').textContent=`Messe … ${Math.ceil(15-t)} s · ${Math.round(power3s())} W · ${Math.round(curCad())} rpm`;
+    if(t>=15){
+      clearInterval(calTimer); calTimer=null; $('btnCalMeasure').disabled=false;
+      const w=ps.reduce((a,b)=>a+b,0)/ps.length, rpm=cs.reduce((a,b)=>a+b,0)/cs.length;
+      if(w<20||rpm<40){ $('calStatus').textContent='Zu wenig Leistung oder Trittfrequenz gemessen. Ist das Bike verbunden?'; return; }
+      S.calib=S.calib.filter(p=>p.lvl!==lvl); S.calib.push({lvl, w:Math.round(w), rpm:Math.round(rpm), n:n90(w,rpm)});
+      saveSettings(); renderCalTable(); $('calStatus').textContent=`Stufe ${lvl}: ${Math.round(w)} W bei ${Math.round(rpm)} rpm gespeichert ✓`;
+    }
+  },250);
 }
 
 /* ---------------- HUD ---------------- */
@@ -718,7 +975,8 @@ function updateHud(){
     else if(erg){ el.textContent='ERG aktiv – der Trainer regelt'; el.style.color='var(--mut)'; }
     else if(dir===0){ el.textContent='✓ Im Zielbereich'; el.style.color='var(--ok)'; }
     else if(now-hintSince>2500){
-      el.textContent = dir>0 ? '▲ Mehr Widerstand oder höhere Kadenz' : '▼ Weniger Widerstand';
+      const lv=levelFor(tgt, cadFor(avgGrade(ride.dist)));
+      el.textContent = (dir>0 ? '▲ Mehr Widerstand' : '▼ Weniger Widerstand') + (lv!==null ? ` – Stufe ${lv}` : dir>0 ? ' oder höhere Kadenz' : '');
       el.style.color = dir>0 ? 'var(--warn)' : 'var(--z5)';
     }
     if(ws.remain<=3.2 && ws.remain>0 && ws.next){ el.textContent=`Wechsel in ${Math.ceil(ws.remain)} …`; el.style.color='var(--txt)'; }
@@ -752,6 +1010,12 @@ $('btnSetSave').onclick = () => {
 };
 $('btnSumClose').onclick = () => $('dlgSummary').close();
 $('btnExport').onclick = () => lastSummary && exportTcx(lastSummary);
+function applyView(){ $('btnView').textContent = S.view==='pov' ? '👁 Ansicht: POV' : '👁 Ansicht: Seite'; }
+$('btnView').onclick = () => { S.view = S.view==='pov' ? 'side' : 'pov'; saveSettings(); applyView(); };
+applyView();
+$('btnCal').onclick = () => { $('inLvlMax').value=S.lvlMax; $('inRecBase').value=S.recBase; if(live.res!==null) $('inCalLvl').value=live.res; renderCalTable(); $('calStatus').textContent=''; $('dlgCal').showModal(); };
+$('btnCalMeasure').onclick = measureCal;
+$('btnCalClose').onclick = () => { S.lvlMax=clamp(+$('inLvlMax').value||S.lvlMax,5,200); S.recBase=clamp(+$('inRecBase').value||S.recBase,40,100); saveSettings(); $('dlgCal').close(); };
 $('btnLast').onclick = () => {
   const raw=localStorage.getItem('wk_lastRide'); if(!raw){ showBanner('Noch keine Fahrt gespeichert'); return; }
   const o=JSON.parse(raw); showSummary(summarize(o.samples, o.start, o.ramp?{ramp:true}:null));
@@ -766,7 +1030,7 @@ let lastT=performance.now(), hudT=0, profT=0;
 function frame(t){
   const dt=Math.min(.25,(t-lastT)/1000); lastT=t;
   tick(dt); render(dt);
-  hudT+=dt; if(hudT>.2){ hudT=0; updateHud(); }
+  hudT+=dt; if(hudT>.2){ hudT=0; updateHud(); updateRec(); }
   profT+=dt; if(profT>1){ profT=0; if(ride.state!=='idle') drawProfile(); }
   requestAnimationFrame(frame);
 }
