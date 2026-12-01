@@ -53,6 +53,7 @@
     border:1px solid var(--acc);border-radius:.6rem;padding:.5rem 1rem;display:none;pointer-events:none;font-weight:600}
   #bottom{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;padding:.5rem .75rem;background:var(--panel);border-top:1px solid var(--line)}
   #bottom canvas{width:100%;height:90px;display:block;background:var(--bg);border-radius:.4rem}
+  #profile.seekable{cursor:ew-resize;touch-action:none;outline:1px dashed var(--acc)}
   .cap{font-size:.7rem;color:var(--mut);margin-bottom:.2rem;text-transform:uppercase;letter-spacing:.06em}
   footer{display:flex;gap:.5rem;align-items:center;padding:.5rem .75rem;background:var(--panel);flex-wrap:wrap}
   footer label{font-size:.85rem;color:var(--mut);display:flex;gap:.35rem;align-items:center}
@@ -87,7 +88,7 @@
     #banner{bottom:auto;top:40%;font-size:.85rem}
     #bottom{grid-template-columns:1fr;padding:.35rem .5rem}
     #bottom > div:last-child{display:none}
-    #bottom canvas{height:44px}
+    #bottom canvas{height:56px}
     .cap{font-size:.6rem}
     footer{gap:.3rem;padding:.35rem .5rem}
     footer label{font-size:.75rem}
@@ -556,7 +557,7 @@ function startRide(){
   if(ride.state==='paused'){ ride.state='running'; updateButtons(); return; }
   const wDef = WORKOUTS[+$('selWorkout').value];
   Object.assign(ride, {state:'running', elapsed:0, dist:0, v:0, gain:0, lastAlt:elevAt(0), kj:0, pacerDist:0, pacerV:0,
-    samples:[], startTime:new Date(), workout:wDef.steps?wDef:null, workoutStart:0, secAcc:0, pAcc:0, workoutDoneShown:false});
+    samples:[], startTime:new Date(), workout:wDef.steps?wDef:null, workoutStart:0, secAcc:0, pAcc:0, workoutDoneShown:false, seeked:false});
   lastErg=null; lastSim=null;
   requestWakeLock();
   updateButtons(); drawProfile(); drawChart();
@@ -568,7 +569,7 @@ function stopRide(){
   ride.state='idle'; updateButtons();
   if(BT.ftmsCP) ftmsSetPower(0);
   const r = summarize(ride.samples, ride.startTime, ride.workout);
-  if(r){ r.route=route.name; r.workoutName=ride.workout?.name||null; }
+  if(r){ r.route=route.name; r.workoutName=ride.workout?.name||null; r.seeked=ride.seeked; }
   try{ store.set('wk_lastRide', JSON.stringify({start:ride.startTime, samples:ride.samples, workout:ride.workout?.name||null, ramp:!!ride.workout?.ramp, route:route.name})); }catch(e){}
   showSummary(r);
 }
@@ -640,7 +641,8 @@ function showSummary(r){
   }
   $('sumNote').innerHTML = note;
   const l=$('lnkFtp'); if(l) l.onclick = e => { e.preventDefault(); S.ftp=Math.round(r.best60*.75); saveSettings(); showBanner(`FTP auf ${S.ftp} W gesetzt`); };
-  const ub=$('btnStvUpload'); ub.disabled=!!r.uploaded; ub.textContent = r.uploaded ? '✓ Hochgeladen' : '⬆ Zu Strava hochladen';
+  const ub=$('btnStvUpload'); ub.disabled=!!r.uploaded||!!r.seeked; ub.textContent = r.uploaded ? '✓ Hochgeladen' : '⬆ Zu Strava hochladen';
+  if(r.seeked) $('sumNote').innerHTML = '⏩ In dieser Demo-Fahrt wurde gespult. Distanz und Tempo stimmen deshalb nicht, ein Strava-Upload ist gesperrt.';
   $('dlgSummary').showModal();
 }
 function buildTcx(r){
@@ -991,7 +993,7 @@ function drawProfile(){
   g.clearRect(0,0,w,h);
   const wsel = ride.state!=='idle' ? ride.workout : WORKOUTS[+$('selWorkout').value].steps ? WORKOUTS[+$('selWorkout').value] : null;
   if(wsel){
-    $('profCap').textContent='Workout: '+wsel.name;
+    $('profCap').textContent='Workout: '+wsel.name+(canSeek()?' · ⏩ tippen/ziehen zum Spulen':'');
     const tot=workoutTotal(wsel), maxW=Math.max(...wsel.steps.map(s=>Math.max(stepWatts(s,0),stepWatts(s,1))))*1.1;
     let t=0;
     for(const s of wsel.steps){
@@ -1002,7 +1004,7 @@ function drawProfile(){
     }
     if(ride.state!=='idle'){ const x=clamp((ride.elapsed-ride.workoutStart)/tot,0,1)*w; g.fillStyle='rgba(0,0,0,.45)'; g.fillRect(0,0,x,h); g.fillStyle='#fff'; g.fillRect(x-1,0,2,h); }
   } else {
-    $('profCap').textContent='Streckenprofil: '+route.name;
+    $('profCap').textContent='Streckenprofil: '+route.name+(canSeek()?' · ⏩ tippen/ziehen zum Spulen':'');
     const el=route.el, mn=Math.min(...el), mx=Math.max(...el), rng=Math.max(20,mx-mn);
     g.fillStyle='#2f5a45'; g.beginPath(); g.moveTo(0,h);
     for(let i=0;i<el.length;i+=2) g.lineTo(i/(el.length-1)*w, h-6-(el[i]-mn)/rng*(h-14));
@@ -1097,6 +1099,38 @@ function measureCal(){
     }
   },250);
 }
+
+
+/* ---------------- Demo: Vor- und Zurückspulen im Profil ---------------- */
+function canSeek(){ return !!BT.demo && ride.state!=='idle'; }
+function seekTo(frac){
+  frac=clamp(frac,0,0.999);
+  if(ride.workout){
+    ride.workoutStart = ride.elapsed - frac*workoutTotal(ride.workout);
+    ride.workoutDoneShown=false;
+  } else {
+    const lap=Math.floor(ride.dist/route.len)*route.len, gap=ride.pacerDist-ride.dist, nd=lap+frac*route.len;
+    ride.dist=nd; ride.pacerDist=nd+gap; ride.lastAlt=elevAt(nd);
+  }
+  ride.seeked=true; drawProfile(); updateHud(); updateRec();
+}
+function seekBy(meters){
+  if(!canSeek()) return;
+  if(ride.workout){ ride.workoutStart=Math.min(ride.elapsed, ride.workoutStart - meters/1000*120); ride.seeked=true; drawProfile(); return; } // 1 km ≙ 2 min
+  const gap=ride.pacerDist-ride.dist; ride.dist=Math.max(0,ride.dist+meters); ride.pacerDist=ride.dist+gap; ride.lastAlt=elevAt(ride.dist); ride.seeked=true; drawProfile();
+}
+(function(){
+  const c=$('profile'); let dragging=false;
+  const frac=e=>{ const r=c.getBoundingClientRect(); return (e.clientX-r.left)/r.width; };
+  c.addEventListener('pointerdown', e=>{
+    if(!BT.demo){ showBanner('Spulen geht nur im Demo-Modus'); return; }
+    if(ride.state==='idle'){ showBanner('Erst ▶ Start drücken, dann spulen'); return; }
+    dragging=true; c.setPointerCapture(e.pointerId); seekTo(frac(e));
+  });
+  c.addEventListener('pointermove', e=>{ if(dragging) seekTo(frac(e)); });
+  const end=()=>dragging=false; c.addEventListener('pointerup',end); c.addEventListener('pointercancel',end);
+  setInterval(()=>c.classList.toggle('seekable', canSeek()), 500);
+})();
 
 /* ---------------- HUD ---------------- */
 let hintSince=0, hintDir=0;
@@ -1200,7 +1234,12 @@ $('btnLast').onclick = () => {
   if(r){ r.route=o.route||''; r.workoutName=o.workout; r.uploaded=o.uploaded||null; }
   showSummary(r);
 };
-window.addEventListener('keydown', e => { if(e.code==='Space' && !e.target.closest('dialog')){ e.preventDefault(); ride.state==='running'?pauseRide():startRide(); } });
+window.addEventListener('keydown', e => {
+  if(e.target.closest('dialog')) return;
+  if(e.code==='Space'){ e.preventDefault(); ride.state==='running'?pauseRide():startRide(); }
+  if(e.code==='ArrowRight') seekBy(e.shiftKey?5000:500);
+  if(e.code==='ArrowLeft') seekBy(e.shiftKey?-5000:-500);
+});
 window.addEventListener('beforeunload', e => { if(ride.state!=='idle'){ e.preventDefault(); e.returnValue=''; } });
 window.addEventListener('resize', resize);
 btAvailable();
