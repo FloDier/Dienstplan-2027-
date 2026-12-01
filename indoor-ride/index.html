@@ -208,6 +208,17 @@
 </dialog>
 
 <script>
+// Fehleranzeige: zeigt Skriptfehler direkt auf der Seite an (z.B. in Bluefy, wo es keine Konsole gibt)
+window.addEventListener('error', function(e){
+  var d=document.getElementById('jsErr');
+  if(!d){ d=document.createElement('div'); d.id='jsErr';
+    d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:9999;background:#5a1414;color:#fff;font:13px/1.4 system-ui;padding:.6rem .8rem;white-space:pre-wrap';
+    (document.body||document.documentElement).appendChild(d); }
+  d.textContent += 'Fehler: '+e.message+' (Zeile '+e.lineno+':'+e.colno+')\n';
+});
+</script>
+<script>
+(function(){
 'use strict';
 /* =========================================================================
    Winterkurbel – Indoor-Rad-Trainer im Browser (Web Bluetooth)
@@ -223,8 +234,13 @@ const fmtTime = s => { s=Math.max(0,Math.floor(s)); const h=Math.floor(s/3600), 
   return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}`; };
 
 /* ---------------- Einstellungen ---------------- */
-const S = Object.assign({ftp:220, weight:75, maxHr:185, pacerWkg:2.5, view:'pov', calib:[], lvlMax:100, recBase:65}, JSON.parse(localStorage.getItem('wk_settings')||'{}'));
-const saveSettings = () => localStorage.setItem('wk_settings', JSON.stringify(S));
+const store = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+};
+let savedSettings={}; try{ savedSettings=JSON.parse(store.get('wk_settings')||'{}')||{}; }catch(e){}
+const S = Object.assign({ftp:220, weight:75, maxHr:185, pacerWkg:2.5, view:'pov', calib:[], lvlMax:100, recBase:65}, savedSettings);
+const saveSettings = () => store.set('wk_settings', JSON.stringify(S));
 
 const ZONE_COLORS = ['--z1','--z2','--z3','--z4','--z5','--z6'].map(v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim());
 function powerZone(w){ const r=w/S.ftp; return r<.55?0:r<.75?1:r<.90?2:r<1.05?3:r<1.20?4:5; }
@@ -510,7 +526,7 @@ function stopRide(){
   ride.state='idle'; updateButtons();
   if(BT.ftmsCP) ftmsSetPower(0);
   const r = summarize(ride.samples, ride.startTime, ride.workout);
-  try{ localStorage.setItem('wk_lastRide', JSON.stringify({start:ride.startTime, samples:ride.samples, workout:ride.workout?.name||null, ramp:!!ride.workout?.ramp})); }catch(e){}
+  try{ store.set('wk_lastRide', JSON.stringify({start:ride.startTime, samples:ride.samples, workout:ride.workout?.name||null, ramp:!!ride.workout?.ramp})); }catch(e){}
   showSummary(r);
 }
 function updateButtons(){
@@ -543,7 +559,7 @@ function tick(dt){
       v:+ride.v.toFixed(2), d:+ride.dist.toFixed(1), alt:+alt.toFixed(1)});
     ride.secAcc=0; ride.pAcc=0;
     drawChart();
-    if(ride.samples.length%30===0) try{ localStorage.setItem('wk_lastRide', JSON.stringify({start:ride.startTime, samples:ride.samples, workout:ride.workout?.name||null, ramp:!!ride.workout?.ramp})); }catch(e){}
+    if(ride.samples.length%30===0) try{ store.set('wk_lastRide', JSON.stringify({start:ride.startTime, samples:ride.samples, workout:ride.workout?.name||null, ramp:!!ride.workout?.ramp})); }catch(e){}
   }
 }
 
@@ -1017,7 +1033,7 @@ $('btnCal').onclick = () => { $('inLvlMax').value=S.lvlMax; $('inRecBase').value
 $('btnCalMeasure').onclick = measureCal;
 $('btnCalClose').onclick = () => { S.lvlMax=clamp(+$('inLvlMax').value||S.lvlMax,5,200); S.recBase=clamp(+$('inRecBase').value||S.recBase,40,100); saveSettings(); $('dlgCal').close(); };
 $('btnLast').onclick = () => {
-  const raw=localStorage.getItem('wk_lastRide'); if(!raw){ showBanner('Noch keine Fahrt gespeichert'); return; }
+  const raw=store.get('wk_lastRide'); if(!raw){ showBanner('Noch keine Fahrt gespeichert'); return; }
   const o=JSON.parse(raw); showSummary(summarize(o.samples, o.start, o.ramp?{ramp:true}:null));
 };
 window.addEventListener('keydown', e => { if(e.code==='Space' && !e.target.closest('dialog')){ e.preventDefault(); ride.state==='running'?pauseRide():startRide(); } });
@@ -1036,6 +1052,9 @@ function frame(t){
 }
 resize();
 requestAnimationFrame(frame);
+// für Tests
+window.__wk = {S, ride, live, BT, parseCps, parseIbd, parseHr, n90, levelFor, recommendation, gradeAt, renderPov, workoutState, power3s};
+})();
 </script>
 </body>
 </html>
