@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1621">
+<title>Winterkurbel – Indoor Cycling</title>
+<style>
+  :root{
+    --bg:#0e1621; --panel:#16212f; --panel2:#1d2b3c; --line:#2a3b50;
+    --txt:#e8eef5; --mut:#8aa0b8; --acc:#ff7a1a; --ok:#3ccf72; --warn:#ffc53d; --bad:#ff4d4f;
+    --z1:#8c99a6; --z2:#3a8eff; --z3:#3ccf72; --z4:#ffc53d; --z5:#ff8a1a; --z6:#ff4d4f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+  button,select,input{font:inherit;color:inherit}
+  #app{display:grid;grid-template-rows:auto 1fr auto auto;height:100%}
+  header{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;background:var(--panel);
+    border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:1.05rem;margin:0 .75rem 0 0;letter-spacing:.02em}
+  header h1 span{color:var(--acc)}
+  .btn{background:var(--panel2);border:1px solid var(--line);border-radius:.5rem;padding:.45rem .8rem;cursor:pointer}
+  .btn:hover{border-color:var(--mut)}
+  .btn.primary{background:var(--acc);border-color:var(--acc);color:#111;font-weight:700}
+  .btn.danger{background:#3a1d22;border-color:var(--bad)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .dot{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:#555;margin-right:.35rem;vertical-align:middle}
+  .dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+  .dot.wait{background:var(--warn)}
+  .spacer{flex:1}
+  #stage{position:relative;min-height:0}
+  #world{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .hud{position:absolute;pointer-events:none}
+  #hudMain{top:.75rem;left:.75rem;display:grid;grid-template-columns:repeat(3,auto);gap:.5rem}
+  .tile{background:rgba(14,22,33,.78);border:1px solid var(--line);border-radius:.6rem;padding:.4rem .7rem;min-width:6.2rem;backdrop-filter:blur(4px)}
+  .tile .l{font-size:.7rem;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+  .tile .v{font-size:1.7rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+  .tile .v small{font-size:.8rem;font-weight:600;color:var(--mut);margin-left:.2rem}
+  .tile.big .v{font-size:2.6rem}
+  .tile .s{font-size:.75rem;color:var(--mut)}
+  #hudWorkout{top:.75rem;left:50%;transform:translateX(-50%);text-align:center;min-width:16rem;display:none}
+  #hudWorkout .v{font-size:2.2rem}
+  #hint{font-weight:800;font-size:1.05rem;margin-top:.2rem;min-height:1.3rem}
+  #hudRight{top:.75rem;right:.75rem;display:flex;flex-direction:column;gap:.5rem;align-items:flex-end}
+  #banner{position:absolute;left:50%;bottom:1rem;transform:translateX(-50%);background:rgba(14,22,33,.9);
+    border:1px solid var(--acc);border-radius:.6rem;padding:.5rem 1rem;display:none;pointer-events:none;font-weight:600}
+  #bottom{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;padding:.5rem .75rem;background:var(--panel);border-top:1px solid var(--line)}
+  #bottom canvas{width:100%;height:90px;display:block;background:var(--bg);border-radius:.4rem}
+  .cap{font-size:.7rem;color:var(--mut);margin-bottom:.2rem;text-transform:uppercase;letter-spacing:.06em}
+  footer{display:flex;gap:.5rem;align-items:center;padding:.5rem .75rem;background:var(--panel);flex-wrap:wrap}
+  footer label{font-size:.85rem;color:var(--mut);display:flex;gap:.35rem;align-items:center}
+  select{background:var(--panel2);border:1px solid var(--line);border-radius:.5rem;padding:.4rem .5rem}
+  dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:.8rem;max-width:34rem;width:92%}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog h2{margin-top:0}
+  .form{display:grid;grid-template-columns:1fr 8rem;gap:.6rem;align-items:center}
+  .form input{background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.4rem}
+  .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:1rem 0}
+  .note{font-size:.85rem;color:var(--mut);line-height:1.45}
+  #btWarn{display:none;background:#3a2a12;border-bottom:1px solid var(--warn);padding:.5rem .75rem;font-size:.9rem}
+  @media (max-width:760px){
+    #hudMain{grid-template-columns:repeat(2,auto)}
+    .tile .v{font-size:1.3rem}.tile.big .v{font-size:1.9rem}
+    #hudWorkout{top:auto;bottom:.75rem}
+    #bottom{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div>
+    <header>
+      <h1>Winter<span>kurbel</span></h1>
+      <button class="btn" id="btnPower"><span class="dot" id="dotPower"></span>Bike / Powermeter</button>
+      <button class="btn" id="btnHr"><span class="dot" id="dotHr"></span>Herzfrequenz</button>
+      <button class="btn" id="btnDemo"><span class="dot" id="dotDemo"></span>Demo</button>
+      <span class="spacer"></span>
+      <button class="btn" id="btnLast">Letzte Fahrt</button>
+      <button class="btn" id="btnSettings">⚙ Einstellungen</button>
+    </header>
+    <div id="btWarn"></div>
+  </div>
+
+  <div id="stage">
+    <canvas id="world"></canvas>
+    <div class="hud" id="hudMain">
+      <div class="tile big"><div class="l">Leistung (3 s)</div><div class="v" id="vPower">--<small>W</small></div><div class="s" id="vWkg">-- W/kg</div></div>
+      <div class="tile big"><div class="l">Herzfrequenz</div><div class="v" id="vHr">--<small>bpm</small></div><div class="s" id="vHrZone">&nbsp;</div></div>
+      <div class="tile"><div class="l">Trittfrequenz</div><div class="v" id="vCad">--<small>rpm</small></div></div>
+      <div class="tile"><div class="l">Tempo</div><div class="v" id="vSpeed">0.0<small>km/h</small></div></div>
+      <div class="tile"><div class="l">Distanz</div><div class="v" id="vDist">0.00<small>km</small></div></div>
+      <div class="tile"><div class="l">Zeit</div><div class="v" id="vTime">0:00</div></div>
+    </div>
+    <div class="hud tile" id="hudWorkout">
+      <div class="l" id="wStep">Intervall</div>
+      <div class="v" id="wTarget">-- W</div>
+      <div class="s" id="wRemain">--</div>
+      <div id="hint"></div>
+    </div>
+    <div class="hud" id="hudRight">
+      <div class="tile"><div class="l">Steigung</div><div class="v" id="vGrade">0.0<small>%</small></div><div class="s" id="vGain">↑ 0 m</div></div>
+      <div class="tile"><div class="l">Pacer</div><div class="v" id="vPacer">--</div><div class="s" id="vPacerS">&nbsp;</div></div>
+      <div class="tile"><div class="l">Ø Leistung / NP</div><div class="v" id="vAvg">--</div><div class="s" id="vKj">0 kJ</div></div>
+    </div>
+    <div id="banner"></div>
+  </div>
+
+  <div id="bottom">
+    <div><div class="cap" id="profCap">Streckenprofil</div><canvas id="profile"></canvas></div>
+    <div><div class="cap">Leistung (Balken, Zonenfarbe) &amp; HF (rote Linie) – letzte 10 min</div><canvas id="chart"></canvas></div>
+  </div>
+
+  <footer>
+    <label>Strecke <select id="selRoute"></select></label>
+    <label>Workout <select id="selWorkout"></select></label>
+    <label title="Nur mit steuerbaren Smart-Trainern (FTMS). ICG-Bikes werden manuell geregelt."><input type="checkbox" id="chkErg"> ERG / Steigungs-Sim</label>
+    <span class="spacer"></span>
+    <button class="btn primary" id="btnStart">▶ Start</button>
+    <button class="btn" id="btnPause" disabled>❚❚ Pause</button>
+    <button class="btn danger" id="btnStop" disabled>■ Beenden</button>
+  </footer>
+</div>
+
+<dialog id="dlgSettings">
+  <h2>Einstellungen</h2>
+  <div class="form">
+    <label for="inFtp">FTP (Watt)</label><input id="inFtp" type="number" min="50" max="600">
+    <label for="inWeight">Körpergewicht (kg)</label><input id="inWeight" type="number" min="30" max="200" step="0.1">
+    <label for="inMaxHr">Max. Herzfrequenz</label><input id="inMaxHr" type="number" min="120" max="230">
+    <label for="inPacer">Pacer-Tempo (W/kg)</label><input id="inPacer" type="number" min="0" max="6" step="0.1">
+  </div>
+  <p class="note">Die FTP bestimmt die Wattvorgaben in den Workouts und die Zonenfarben. Den Wert kannst du mit dem Workout „Ramp-Test“ ermitteln. Das Körpergewicht geht in die Tempo-Physik und die W/kg ein. Den Pacer auf 0 stellen, um ihn auszublenden.</p>
+  <div style="display:flex;justify-content:flex-end;gap:.5rem"><button class="btn" id="btnSetCancel">Abbrechen</button><button class="btn primary" id="btnSetSave">Speichern</button></div>
+</dialog>
+
+<dialog id="dlgSummary">
+  <h2 id="sumTitle">Fahrt beendet</h2>
+  <div class="sum" id="sumGrid"></div>
+  <p class="note" id="sumNote"></p>
+  <div style="display:flex;justify-content:flex-end;gap:.5rem;flex-wrap:wrap">
+    <button class="btn" id="btnSumClose">Schließen</button>
+    <button class="btn primary" id="btnExport">⬇ TCX exportieren (Strava / Garmin Connect)</button>
+  </div>
+</dialog>
+
+<script>
+'use strict';
+/* =========================================================================
+   Winterkurbel – Indoor-Rad-Trainer im Browser (Web Bluetooth)
+   Unterstützte BLE-Profile:
+     - Cycling Power Service 0x1818  (z.B. ICG WattRate-Konsole, Powermeter)
+     - Fitness Machine Service 0x1826 (Smart-Trainer; optional ERG/Sim-Steuerung)
+     - Heart Rate Service 0x180D     (z.B. Garmin HRM 200, Polar, Wahoo)
+   ========================================================================= */
+
+const $ = id => document.getElementById(id);
+const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
+const fmtTime = s => { s=Math.max(0,Math.floor(s)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}`; };
+
+/* ---------------- Einstellungen ---------------- */
+const S = Object.assign({ftp:220, weight:75, maxHr:185, pacerWkg:2.5}, JSON.parse(localStorage.getItem('wk_settings')||'{}'));
+const saveSettings = () => localStorage.setItem('wk_settings', JSON.stringify(S));
+
+const ZONE_COLORS = ['--z1','--z2','--z3','--z4','--z5','--z6'].map(v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+function powerZone(w){ const r=w/S.ftp; return r<.55?0:r<.75?1:r<.90?2:r<1.05?3:r<1.20?4:5; }
+function hrZone(h){ const r=h/S.maxHr; return r<.6?0:r<.7?1:r<.8?2:r<.9?3:4; }
+
+/* ---------------- Live-Sensordaten ---------------- */
+const live = { power:0, powerTs:0, hr:0, hrTs:0, cad:0, cadTs:0 };
+const powerHist = []; // [ts, watts] für 3-s-Mittel
+function setPower(w){ const t=performance.now(); live.power=Math.max(0,w); live.powerTs=t; powerHist.push([t,live.power]); }
+function setHr(h){ if(h>0){ live.hr=h; live.hrTs=performance.now(); } }
+function setCad(c){ live.cad=c; live.cadTs=performance.now(); }
+function curPower(){ return performance.now()-live.powerTs < 3000 ? live.power : 0; }
+function curHr(){ return performance.now()-live.hrTs < 5000 ? live.hr : 0; }
+function curCad(){ return performance.now()-live.cadTs < 3000 ? live.cad : 0; }
+function power3s(){
+  const t=performance.now();
+  while(powerHist.length && t-powerHist[0][0] > 3000) powerHist.shift();
+  if(!powerHist.length || t-live.powerTs>3000) return 0;
+  return powerHist.reduce((a,b)=>a+b[1],0)/powerHist.length;
+}
+
+/* ---------------- Bluetooth ---------------- */
+const BT = { power:null, hr:null, powerSource:null, ftmsCP:null, cpQueue:Promise.resolve(), demo:null };
+const UUID = s => BluetoothUUID.getService(s);
+
+function btAvailable(){
+  if(navigator.bluetooth) return true;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  $('btWarn').style.display='block';
+  $('btWarn').innerHTML = ios
+    ? '⚠ Safari auf iPhone und iPad unterstützt kein Web Bluetooth. Öffne diese Seite in der kostenlosen App <b>„Bluefy – Web BLE Browser“</b>. Zum Ausprobieren ohne Sensoren gibt es den Demo-Modus.'
+    : '⚠ Dieser Browser unterstützt kein Web Bluetooth. Nutze <b>Chrome oder Edge</b> (Windows, macOS, Android, ChromeOS). Die Seite muss über https oder localhost laufen.';
+  return false;
+}
+
+function setDot(id, state){ const d=$(id); d.className='dot'+(state==='on'?' on':state==='wait'?' wait':''); }
+
+async function connectWithRetry(dev, setup, dotId, kind){
+  let tries=0;
+  const attempt = async () => {
+    setDot(dotId,'wait');
+    try { await setup(dev); setDot(dotId,'on'); tries=0; showBanner(`${dev.name||kind} verbunden`); }
+    catch(e){
+      console.warn(kind, e);
+      if(BT[kind]!==dev) return;
+      if(++tries<=5){ setTimeout(attempt, 1000*tries); } else { setDot(dotId,''); showBanner(`${kind==='hr'?'HF-Gurt':'Bike'}: Verbindung fehlgeschlagen`); }
+    }
+  };
+  dev.addEventListener('gattserverdisconnected', () => {
+    if(BT[kind]!==dev) return;
+    if(kind==='power'){ BT.ftmsCP=null; }
+    showBanner(`${dev.name||kind} getrennt – versuche neu zu verbinden …`);
+    tries=0; setTimeout(attempt, 800);
+  });
+  await attempt();
+}
+
+async function connectPower(){
+  if(!btAvailable()) return;
+  try{
+    const dev = await navigator.bluetooth.requestDevice({
+      filters:[{services:[0x1818]},{services:[0x1826]}],
+      optionalServices:[0x1818,0x1826,0x180d]
+    });
+    if(BT.power && BT.power.gatt.connected) BT.power.gatt.disconnect();
+    BT.power = dev;
+    await connectWithRetry(dev, setupPower, 'dotPower', 'power');
+  }catch(e){ if(e.name!=='NotFoundError') showBanner('Bluetooth: '+e.message); }
+}
+
+async function setupPower(dev){
+  const server = await dev.gatt.connect();
+  const services = await server.getPrimaryServices();
+  const ids = services.map(s=>s.uuid);
+  const hasCps = ids.includes(UUID(0x1818)), hasFtms = ids.includes(UUID(0x1826));
+  BT.powerSource = hasCps ? 'cps' : 'ftms';
+  if(hasCps){
+    const ch = await (await server.getPrimaryService(0x1818)).getCharacteristic(0x2a63);
+    ch.addEventListener('characteristicvaluechanged', e => safe(parseCps, e.target.value));
+    await ch.startNotifications();
+  }
+  if(hasFtms){
+    const svc = await server.getPrimaryService(0x1826);
+    try{
+      const ibd = await svc.getCharacteristic(0x2ad2);
+      ibd.addEventListener('characteristicvaluechanged', e => safe(parseIbd, e.target.value));
+      await ibd.startNotifications();
+    }catch(e){ console.info('Keine Indoor Bike Data', e); }
+    try{
+      const cp = await svc.getCharacteristic(0x2ad9);
+      cp.addEventListener('characteristicvaluechanged', ()=>{});
+      await cp.startNotifications();
+      BT.ftmsCP = cp;
+      await cpWrite([0x00]);           // Request Control
+      await cpWrite([0x07]);           // Start/Resume
+      showBanner('Smart-Trainer steuerbar: ERG / Steigungs-Sim verfügbar');
+    }catch(e){ BT.ftmsCP=null; console.info('Kein FTMS Control Point', e); }
+  }
+  // Manche Bikes liefern die HF eines gekoppelten Gurts mit
+  if(ids.includes(UUID(0x180d)) && !BT.hr){
+    try{
+      const hrc = await (await server.getPrimaryService(0x180d)).getCharacteristic(0x2a37);
+      hrc.addEventListener('characteristicvaluechanged', e => { if(!BT.hr) safe(parseHr, e.target.value); });
+      await hrc.startNotifications();
+    }catch(e){}
+  }
+}
+
+function safe(fn, dv){ try{ fn(dv); }catch(e){ console.warn('Parse-Fehler', e); } }
+
+// Cycling Power Measurement 0x2A63
+let lastCrank=null;
+function parseCps(dv){
+  const f = dv.getUint16(0,true); let i=2;
+  setPower(dv.getInt16(i,true)); i+=2;
+  if(f & 0x01) i+=1;     // Pedal Power Balance
+  if(f & 0x04) i+=2;     // Accumulated Torque
+  if(f & 0x10) i+=6;     // Wheel Revolution Data
+  if(f & 0x20){          // Crank Revolution Data
+    crankUpdate(dv.getUint16(i,true), dv.getUint16(i+2,true));
+  }
+}
+function crankUpdate(revs, time){
+  const now = performance.now();
+  if(lastCrank){
+    const dr = (revs - lastCrank.revs + 65536) % 65536;
+    const dt = (time - lastCrank.time + 65536) % 65536;
+    if(dt===0 || dr===0){
+      if(now - lastCrank.wall > 2500) setCad(0); else live.cadTs = now;
+      return;
+    }
+    const c = dr / (dt/1024) * 60;
+    if(c < 250) setCad(c);
+  }
+  lastCrank = {revs, time, wall:now};
+}
+
+// FTMS Indoor Bike Data 0x2AD2
+function parseIbd(dv){
+  const f = dv.getUint16(0,true); let i=2;
+  if(!(f & 0x0001)) i+=2;                         // Instantaneous Speed
+  if(f & 0x0002) i+=2;                            // Average Speed
+  if(f & 0x0004){ setCad(dv.getUint16(i,true)/2); i+=2; }
+  if(f & 0x0008) i+=2;                            // Average Cadence
+  if(f & 0x0010) i+=3;                            // Total Distance
+  if(f & 0x0020) i+=2;                            // Resistance Level
+  if(f & 0x0040){ const p=dv.getInt16(i,true); if(BT.powerSource==='ftms') setPower(p); i+=2; }
+  if(f & 0x0080) i+=2;                            // Average Power
+  if(f & 0x0100) i+=5;                            // Expended Energy
+  if(f & 0x0200){ const h=dv.getUint8(i); if(!BT.hr) setHr(h); i+=1; }
+}
+
+function cpWrite(bytes){
+  if(!BT.ftmsCP) return Promise.resolve();
+  BT.cpQueue = BT.cpQueue.then(()=>BT.ftmsCP && BT.ftmsCP.writeValue(new Uint8Array(bytes))).catch(e=>console.warn('CP', e));
+  return BT.cpQueue;
+}
+let lastErg=null, lastSim=null, lastSimTs=0;
+function ftmsSetPower(w){
+  w = Math.round(clamp(w,0,2000));
+  if(w===lastErg) return; lastErg=w; lastSim=null;
+  cpWrite([0x05, w & 255, (w>>8) & 255]);
+}
+function ftmsSetGrade(g){
+  const v = Math.round(clamp(g,-20,20)*100);
+  const t = performance.now();
+  if(lastSim!==null && (Math.abs(v-lastSim)<20 || t-lastSimTs<2000)) return;
+  lastSim=v; lastSimTs=t; lastErg=null;
+  cpWrite([0x11, 0,0, v & 255, (v>>8) & 255, 40, 51]); // Wind 0, Grade, Crr 0.004, CdA 0.51 kg/m
+}
+
+async function connectHr(){
+  if(!btAvailable()) return;
+  try{
+    const dev = await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]});
+    if(BT.hr && BT.hr.gatt.connected) BT.hr.gatt.disconnect();
+    BT.hr = dev;
+    await connectWithRetry(dev, async d => {
+      const server = await d.gatt.connect();
+      const ch = await (await server.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+      ch.addEventListener('characteristicvaluechanged', e => safe(parseHr, e.target.value));
+      await ch.startNotifications();
+    }, 'dotHr', 'hr');
+  }catch(e){ if(e.name!=='NotFoundError') showBanner('Bluetooth: '+e.message); }
+}
+function parseHr(dv){ const f=dv.getUint8(0); setHr(f & 1 ? dv.getUint16(1,true) : dv.getUint8(1)); }
+
+/* ---------------- Demo-Modus ---------------- */
+function toggleDemo(){
+  if(BT.demo){ clearInterval(BT.demo); BT.demo=null; setDot('dotDemo',''); return; }
+  let hr=95, base=S.ftp*0.7;
+  BT.demo = setInterval(()=>{
+    const tgt = ride.workout ? workoutState().target : base;
+    const p = Math.max(0, tgt*(0.97+Math.random()*0.06) + (Math.random()-.5)*12);
+    setPower(p); setCad(85+Math.random()*10);
+    const hrT = 95 + (p/S.ftp)*75; hr += (hrT-hr)*0.03; setHr(Math.round(hr));
+  }, 1000);
+  setDot('dotDemo','on'); showBanner('Demo-Modus: simulierte Sensordaten');
+}
+
+/* ---------------- Strecken ---------------- */
+function mulberry(seed){ return () => { seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+
+const ROUTE_DEFS = [
+  {name:'Seeufer-Runde · 12 km · flach', seed:3, segs:[[1500,0.5],[800,1.5],[1200,-0.8],[2000,0.3],[700,2.5],[900,-2],[1800,0.2],[1500,-0.5],[1600,0.4]]},
+  {name:'Hügelland · 21 km · wellig', seed:7, segs:[[1200,1],[900,4.5],[600,-3],[1500,2],[700,6],[1100,-4],[1800,1],[500,7.5],[900,-5],[2000,0.5],[1200,3.5],[800,-2],[1600,4],[1500,-4.5],[1700,-1],[2000,0.3]]},
+  {name:'Passstraße · 18 km · 650 Hm', seed:11, segs:[[1500,0.5],[1200,4],[2000,6.5],[1500,8],[800,5],[1500,7.5],[600,3],[1000,-6],[2500,-7],[2400,-5.5],[2900,-1.5]]},
+  {name:'Kriterium · 4 km · Rundkurs', seed:5, segs:[[600,0],[300,3],[700,-0.5],[400,-2],[900,0.5],[350,4.5],[750,-1.5]]}
+];
+function buildRoute(def){
+  const rnd = mulberry(def.seed), step=10, el=[0];
+  for(const [len,g] of def.segs){
+    const n=Math.round(len/step);
+    for(let k=0;k<n;k++) el.push(el[el.length-1] + step*(g + (rnd()-.5)*1.2)/100);
+  }
+  // Rundkurs schließen: linearen Rest-Trend herausrechnen
+  const N=el.length-1, drift=el[N];
+  for(let k=0;k<=N;k++) el[k]-=drift*k/N;
+  // glätten
+  const sm = el.map((_,k)=>{ let s=0,c=0; for(let j=-4;j<=4;j++){ const x=el[(k+j+N)%N]; s+=x; c++; } return s/c; });
+  sm[N]=sm[0];
+  const min=Math.min(...sm); for(let k=0;k<=N;k++) sm[k]=sm[k]-min+200;
+  return {name:def.name, step, el:sm, len:N*step};
+}
+const ROUTES = ROUTE_DEFS.map(buildRoute);
+let route = ROUTES[0];
+function elevAt(d){ const L=route.len; d=((d%L)+L)%L; const x=d/route.step, i=Math.floor(x), f=x-i;
+  return route.el[i]*(1-f) + route.el[Math.min(i+1,route.el.length-1)]*f; }
+function gradeAt(d){ return (elevAt(d+5)-elevAt(d-5))/10*100; }
+
+/* ---------------- Workouts ---------------- */
+const rep = (n, arr) => Array.from({length:n}, ()=>arr).flat();
+const W = (min, from, to=from, label) => ({d:Math.round(min*60), from, to, label});
+const WORKOUTS = [
+  {name:'— Freie Fahrt —', steps:null},
+  {name:'Grundlage · 45 min', steps:[W(10,.50,.65,'Einfahren'), W(30,.65,.65,'Grundlage Z2'), W(5,.60,.45,'Ausfahren')]},
+  {name:'Sweet Spot 3×10 · 60 min', steps:[W(10,.50,.75,'Einfahren'), ...rep(3,[W(10,.90,.90,'Sweet Spot'), W(5,.55,.55,'Erholung')]), W(5,.50,.40,'Ausfahren')]},
+  {name:'Over-Unders 3×9 · 55 min', steps:[W(10,.50,.75,'Einfahren'), ...rep(3,[...rep(3,[W(2,.95,.95,'Under 95 %'), W(1,1.05,1.05,'Over 105 %')]), W(5,.55,.55,'Erholung')]), W(3,.50,.40,'Ausfahren')]},
+  {name:'VO2max 5×3 · 50 min', steps:[W(12,.50,.75,'Einfahren'), ...rep(5,[W(3,1.15,1.15,'VO2max'), W(3,.50,.50,'Erholung')]), W(8,.55,.40,'Ausfahren')]},
+  {name:'Sprints 8×30 s · 50 min', steps:[W(10,.50,.75,'Einfahren'), ...rep(8,[W(.5,1.5,1.5,'Sprint!'), W(4.5,.55,.55,'Locker')]), W(5,.50,.40,'Ausfahren')]},
+  {name:'Ramp-Test (FTP-Test)', ramp:true, steps:[W(5,.40,.55,'Einfahren'), ...Array.from({length:40},(_,k)=>({d:60, abs:100+20*k, label:`Stufe ${k+1}`}))]}
+];
+function stepWatts(s, frac){ return s.abs ?? S.ftp * (s.from + (s.to - s.from)*frac); }
+function workoutTotal(w){ return w.steps.reduce((a,s)=>a+s.d,0); }
+function workoutState(){
+  const w=ride.workout; let t=ride.elapsed - ride.workoutStart;
+  for(let i=0;i<w.steps.length;i++){
+    const s=w.steps[i];
+    if(t < s.d) return {idx:i, step:s, remain:s.d-t, target:stepWatts(s,t/s.d), next:w.steps[i+1], done:false};
+    t-=s.d;
+  }
+  return {done:true, target:0};
+}
+
+/* ---------------- Fahrt / Physik ---------------- */
+const ride = { state:'idle', elapsed:0, dist:0, v:0, gain:0, lastAlt:0, kj:0, pacerDist:0, pacerV:0,
+  samples:[], startTime:null, workout:null, workoutStart:0, secAcc:0, pAcc:0, workoutDoneShown:false };
+
+function physicsStep(v, P, grade, mass, dt){
+  const th=Math.atan(grade/100), g=9.81;
+  const F = P/Math.max(v,1) - mass*g*Math.sin(th) - 0.004*mass*g*Math.cos(th) - 0.5*1.2*0.32*v*v;
+  return Math.max(0, v + F/(mass+1.5)*dt);
+}
+
+function startRide(){
+  if(ride.state==='paused'){ ride.state='running'; updateButtons(); return; }
+  const wDef = WORKOUTS[+$('selWorkout').value];
+  Object.assign(ride, {state:'running', elapsed:0, dist:0, v:0, gain:0, lastAlt:elevAt(0), kj:0, pacerDist:0, pacerV:0,
+    samples:[], startTime:new Date(), workout:wDef.steps?wDef:null, workoutStart:0, secAcc:0, pAcc:0, workoutDoneShown:false});
+  lastErg=null; lastSim=null;
+  requestWakeLock();
+  updateButtons(); drawProfile(); drawChart();
+}
+function pauseRide(){ if(ride.state==='running'){ ride.state='paused'; updateButtons(); showBanner('Pausiert'); } }
+function stopRide(){
+  if(ride.state==='idle') return;
+  if(!confirm('Fahrt beenden?')) return;
+  ride.state='idle'; updateButtons();
+  if(BT.ftmsCP) ftmsSetPower(0);
+  const r = summarize(ride.samples, ride.startTime, ride.workout);
+  try{ localStorage.setItem('wk_lastRide', JSON.stringify({start:ride.startTime, samples:ride.samples, workout:ride.workout?.name||null, ramp:!!ride.workout?.ramp})); }catch(e){}
+  showSummary(r);
+}
+function updateButtons(){
+  $('btnStart').disabled = ride.state==='running';
+  $('btnStart').textContent = ride.state==='paused' ? '▶ Weiter' : '▶ Start';
+  $('btnPause').disabled = ride.state!=='running';
+  $('btnStop').disabled = ride.state==='idle';
+  $('selRoute').disabled = $('selWorkout').disabled = ride.state!=='idle';
+}
+
+function tick(dt){
+  if(ride.state!=='running') return;
+  const P = curPower(), mass = S.weight + 8, grade = gradeAt(ride.dist);
+  ride.elapsed += dt;
+  ride.v = physicsStep(ride.v, P, grade, mass, dt);
+  ride.dist += ride.v*dt;
+  ride.kj += P*dt/1000;
+  const alt = elevAt(ride.dist); if(alt>ride.lastAlt) ride.gain += alt-ride.lastAlt; ride.lastAlt=alt;
+  if(S.pacerWkg>0){ ride.pacerV = physicsStep(ride.pacerV, S.pacerWkg*S.weight, gradeAt(ride.pacerDist), mass, dt); ride.pacerDist += ride.pacerV*dt; }
+
+  // Trainersteuerung (nur FTMS-Smart-Trainer)
+  if(BT.ftmsCP && $('chkErg').checked){
+    if(ride.workout){ const ws=workoutState(); if(!ws.done) ftmsSetPower(ws.target); else ftmsSetGrade(grade); }
+    else ftmsSetGrade(grade);
+  }
+
+  ride.secAcc += dt; ride.pAcc += P*dt;
+  if(ride.secAcc >= 1){
+    ride.samples.push({t:Math.round(ride.elapsed), p:Math.round(ride.pAcc/ride.secAcc), hr:curHr(), cad:Math.round(curCad()),
+      v:+ride.v.toFixed(2), d:+ride.dist.toFixed(1), alt:+alt.toFixed(1)});
+    ride.secAcc=0; ride.pAcc=0;
+    drawChart();
+    if(ride.samples.length%30===0) try{ localStorage.setItem('wk_lastRide', JSON.stringify({start:ride.startTime, samples:ride.samples, workout:ride.workout?.name||null, ramp:!!ride.workout?.ramp})); }catch(e){}
+  }
+}
+
+/* ---------------- Auswertung ---------------- */
+function summarize(samples, start, workout){
+  const n=samples.length; if(!n) return null;
+  const ps=samples.map(s=>s.p), hrs=samples.map(s=>s.hr).filter(h=>h>0), cads=samples.map(s=>s.cad).filter(c=>c>0);
+  const avg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
+  let np=0;
+  if(n>=30){ const r=[]; let s=0; for(let i=0;i<n;i++){ s+=ps[i]; if(i>=30) s-=ps[i-30]; if(i>=29) r.push(Math.pow(s/30,4)); } np=Math.pow(avg(r),.25); }
+  else np=avg(ps);
+  const IF=np/S.ftp, tss=n*np*IF/(S.ftp*3600)*100;
+  let best60=0; if(n>=60){ let s=0; for(let i=0;i<n;i++){ s+=ps[i]; if(i>=60) s-=ps[i-60]; if(i>=59) best60=Math.max(best60,s/60);} }
+  let gain=0; for(let i=1;i<n;i++){ const d=samples[i].alt-samples[i-1].alt; if(d>0) gain+=d; }
+  return {n, start:new Date(start), dist:samples[n-1].d, avgP:avg(ps), np, IF, tss, maxP:Math.max(...ps), avgHr:avg(hrs), maxHr:hrs.length?Math.max(...hrs):0,
+    avgCad:avg(cads), kj:ps.reduce((a,b)=>a+b,0)/1000, gain, best60, ramp:!!(workout&&workout.ramp), samples};
+}
+let lastSummary=null;
+function showSummary(r){
+  if(!r){ showBanner('Keine Daten aufgezeichnet'); return; }
+  lastSummary=r;
+  const t=(l,v)=>`<div class="tile"><div class="l">${l}</div><div class="v" style="font-size:1.3rem">${v}</div></div>`;
+  $('sumGrid').innerHTML = [
+    t('Dauer', fmtTime(r.n)), t('Distanz', (r.dist/1000).toFixed(2)+' km'), t('Höhenmeter', Math.round(r.gain)+' m'),
+    t('Ø Leistung', Math.round(r.avgP)+' W'), t('NP', Math.round(r.np)+' W'), t('Max', Math.round(r.maxP)+' W'),
+    t('IF', r.IF.toFixed(2)), t('TSS', Math.round(r.tss)), t('Arbeit', Math.round(r.kj)+' kJ'),
+    t('Ø HF', r.avgHr?Math.round(r.avgHr)+' bpm':'--'), t('Max HF', r.maxHr||'--'), t('Ø Kadenz', r.avgCad?Math.round(r.avgCad)+' rpm':'--')
+  ].join('');
+  let note = 'Der TCX-Export enthält Leistung, Herzfrequenz, Trittfrequenz, Tempo und Höhe. Lade die Datei in Strava („Manuell hochladen“) oder in Garmin Connect („Importieren“) hoch. In Strava stellst du die Sportart danach auf „Virtuelle Radfahrt“.';
+  if(r.ramp && r.best60>0){
+    const ftp=Math.round(r.best60*0.75);
+    note = `<b>Ramp-Test: Beste Minute ${Math.round(r.best60)} W → geschätzte FTP ${ftp} W</b> (75 % der besten Minute). <a href="#" id="lnkFtp" style="color:var(--acc)">Als FTP übernehmen</a><br><br>`+note;
+  }
+  $('sumNote').innerHTML = note;
+  const l=$('lnkFtp'); if(l) l.onclick = e => { e.preventDefault(); S.ftp=Math.round(r.best60*.75); saveSettings(); showBanner(`FTP auf ${S.ftp} W gesetzt`); };
+  $('dlgSummary').showModal();
+}
+function exportTcx(r){
+  const iso = d => d.toISOString().replace(/\.\d{3}Z$/,'Z');
+  const t0 = r.start.getTime();
+  const pts = r.samples.map(s=>`<Trackpoint><Time>${iso(new Date(t0+s.t*1000))}</Time><AltitudeMeters>${s.alt}</AltitudeMeters><DistanceMeters>${s.d}</DistanceMeters>`+
+    (s.hr?`<HeartRateBpm><Value>${s.hr}</Value></HeartRateBpm>`:'')+`<Cadence>${Math.min(254,s.cad)}</Cadence>`+
+    `<Extensions><ns3:TPX><ns3:Speed>${s.v}</ns3:Speed><ns3:Watts>${s.p}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`).join('\n');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
+<Activities><Activity Sport="Biking"><Id>${iso(r.start)}</Id>
+<Lap StartTime="${iso(r.start)}"><TotalTimeSeconds>${r.n}</TotalTimeSeconds><DistanceMeters>${r.dist}</DistanceMeters><Calories>${Math.round(r.kj)}</Calories>
+<Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>
+${pts}
+</Track></Lap><Creator xsi:type="Device_t" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Name>Winterkurbel</Name><UnitId>0</UnitId><ProductID>0</ProductID><Version><VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor></Version></Creator></Activity></Activities>
+</TrainingCenterDatabase>`;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([xml],{type:'application/vnd.garmin.tcx+xml'}));
+  a.download=`winterkurbel_${r.start.toISOString().slice(0,16).replace(/[:T]/g,'-')}.tcx`;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------------- Grafik: Welt ---------------- */
+const cv=$('world'), ctx=cv.getContext('2d');
+let crank=0;
+function resize(){
+  const dpr=window.devicePixelRatio||1;
+  for(const c of [cv,$('profile'),$('chart')]){ const r=c.getBoundingClientRect(); c.width=Math.max(1,r.width*dpr); c.height=Math.max(1,r.height*dpr); c.getContext('2d').setTransform(dpr,0,0,dpr,0,0); }
+  drawProfile(); drawChart();
+}
+const hash = k => { const x=Math.sin(k*127.1+311.7)*43758.5453; return x-Math.floor(x); };
+const ridge = (u,a,b,c) => Math.sin(u*1.1+a)+.5*Math.sin(u*2.3+b)+.25*Math.sin(u*4.7+c);
+
+function render(dt){
+  const w=cv.clientWidth, h=cv.clientHeight; if(!w||!h) return;
+  const sc = w/260, ex = 2.4, rx = w*0.38, baseY = h*0.66;
+  const d0 = ride.dist, e0 = elevAt(d0);
+  const roadY = d => baseY - (elevAt(d)-e0)*sc*ex;
+
+  const sky=ctx.createLinearGradient(0,0,0,h); sky.addColorStop(0,'#1b2f4d'); sky.addColorStop(.55,'#f2a65a'); sky.addColorStop(1,'#f7c98b');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,w,h);
+  ctx.fillStyle='rgba(255,235,190,.85)'; ctx.beginPath(); ctx.arc(w*.8,h*.3,h*.07,0,7); ctx.fill();
+
+  const layer = (par, scale, amp, yb, col, seed) => {
+    ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(0,h);
+    for(let x=0;x<=w+8;x+=8){ const u=(x + d0*sc*par)/scale; ctx.lineTo(x, yb - amp*(1.4+ridge(u,seed,seed*2,seed*3))); }
+    ctx.lineTo(w,h); ctx.fill();
+  };
+  layer(.04, 160, h*.07, h*.52, '#5b5f86', 1.3);
+  layer(.12, 110, h*.05, h*.6, '#3f5a6e', 2.1);
+  layer(.3, 70, h*.03, h*.68, '#2f5a45', 3.7);
+
+  // Bäume hinter der Straße
+  const dMin=d0-rx/sc-20, dMax=d0+(w-rx)/sc+20;
+  for(let k=Math.floor(dMin/9); k<=dMax/9; k++){
+    if(hash(k)<.55) continue;
+    const d=k*9+hash(k+.5)*6, x=rx+(d-d0)*sc, y=roadY(d)-4, s=14+hash(k+.3)*22;
+    ctx.fillStyle='#3b2a1c'; ctx.fillRect(x-1.5,y-s*.4,3,s*.4);
+    ctx.fillStyle= hash(k+.7)<.5 ? '#1f4d35' : '#2a6040';
+    ctx.beginPath(); ctx.moveTo(x,y-s*1.6); ctx.lineTo(x-s*.45,y-s*.35); ctx.lineTo(x+s*.45,y-s*.35); ctx.fill();
+  }
+  // Boden + Straße
+  ctx.fillStyle='#24432f'; ctx.beginPath(); ctx.moveTo(0,h);
+  for(let x=0;x<=w+4;x+=4) ctx.lineTo(x, roadY(d0+(x-rx)/sc)+6);
+  ctx.lineTo(w,h); ctx.fill();
+  ctx.lineCap='round';
+  ctx.strokeStyle='#2c3138'; ctx.lineWidth=12; ctx.beginPath();
+  for(let x=0;x<=w+4;x+=4){ const y=roadY(d0+(x-rx)/sc); x?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.lineWidth=1.5; ctx.setLineDash([14,14]); ctx.lineDashOffset=d0*sc; ctx.beginPath();
+  for(let x=0;x<=w+4;x+=4){ const y=roadY(d0+(x-rx)/sc)+1; x?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke(); ctx.setLineDash([]);
+  // Kilometertafeln
+  ctx.font='bold 11px system-ui'; ctx.textAlign='center';
+  for(let k=Math.ceil(dMin/500); k<=dMax/500; k++){
+    const d=k*500, x=rx+(d-d0)*sc, y=roadY(d);
+    ctx.fillStyle='#ddd'; ctx.fillRect(x-1,y-38,2,32);
+    ctx.fillStyle='#f4f4f4'; ctx.fillRect(x-22,y-54,44,18); ctx.fillStyle='#222';
+    ctx.fillText((((d%route.len)+route.len)%route.len/1000).toFixed(1)+' km', x, y-41);
+  }
+  // Pacer
+  const cadNow=curCad();
+  crank += (ride.state==='running' ? cadNow/60*2*Math.PI : 0)*dt;
+  if(S.pacerWkg>0 && ride.state!=='idle'){
+    const px = rx + (ride.pacerDist-d0)*sc;
+    if(px>-40 && px<w+40) drawRider(px, roadY(ride.pacerDist), roadY, ride.pacerDist, sc, ride.elapsed*9.4, '#9aa8ff', .6);
+  }
+  drawRider(rx, roadY(d0), roadY, d0, sc, crank, '#ff7a1a', 1);
+}
+
+function drawRider(x, y, roadY, d, sc, ang, col, alpha){
+  const slope = Math.atan2(roadY(d+1)-roadY(d-1), 2*sc);
+  ctx.save(); ctx.globalAlpha=alpha; ctx.translate(x,y-6); ctx.rotate(slope);
+  const R=13, rw=[-22,0], fw=[22,0], bb=[0,-2], seat=[-7,-26], bar=[16,-28];
+  ctx.strokeStyle='#111'; ctx.lineWidth=2.5;
+  for(const c of [rw,fw]){ ctx.beginPath(); ctx.arc(c[0],c[1]-R,R,0,7); ctx.stroke(); }
+  const P = p => [p[0], p[1]-R];
+  const [b,s,h,r,f]=[P(bb),P(seat),P(bar),P(rw),P(fw)];
+  ctx.strokeStyle=col; ctx.lineWidth=3; ctx.beginPath();
+  ctx.moveTo(r[0],r[1]); ctx.lineTo(b[0],b[1]); ctx.lineTo(s[0],s[1]); ctx.lineTo(r[0],r[1]);
+  ctx.moveTo(s[0],s[1]); ctx.lineTo(h[0]-3,h[1]+4); ctx.lineTo(b[0],b[1]);
+  ctx.moveTo(h[0]-3,h[1]+4); ctx.lineTo(f[0],f[1]); ctx.stroke();
+  const hip=[s[0]-1,s[1]-3], sh=[hip[0]+15,hip[1]-14], head=[sh[0]+6,sh[1]-8];
+  const leg = (a, front) => {
+    const foot=[b[0]+Math.cos(a)*7, b[1]+Math.sin(a)*7], L=15.5;
+    const dx=foot[0]-hip[0], dy=foot[1]-hip[1], dd=Math.min(Math.hypot(dx,dy), 2*L-.01);
+    const base=Math.atan2(dy,dx), k=Math.acos(dd/(2*L));
+    const knee=[hip[0]+Math.cos(base-k)*L, hip[1]+Math.sin(base-k)*L];
+    ctx.strokeStyle= front ? '#1c1c22' : '#3a3a44'; ctx.lineWidth=4.5; ctx.beginPath();
+    ctx.moveTo(hip[0],hip[1]); ctx.lineTo(knee[0],knee[1]); ctx.lineTo(foot[0],foot[1]); ctx.stroke();
+  };
+  leg(ang+Math.PI,false);
+  ctx.strokeStyle=col; ctx.lineWidth=6; ctx.beginPath(); ctx.moveTo(hip[0],hip[1]); ctx.lineTo(sh[0],sh[1]); ctx.stroke();
+  ctx.strokeStyle='#1c1c22'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(sh[0],sh[1]); ctx.lineTo(h[0],h[1]); ctx.stroke();
+  leg(ang,true);
+  ctx.fillStyle='#f0c9a0'; ctx.beginPath(); ctx.arc(head[0],head[1],4.5,0,7); ctx.fill();
+  ctx.fillStyle=col; ctx.beginPath(); ctx.arc(head[0],head[1]-1.5,5.2,Math.PI,0); ctx.fill();
+  ctx.restore();
+}
+
+/* ---------------- Grafik: Profil & Chart ---------------- */
+function drawProfile(){
+  const c=$('profile'), g=c.getContext('2d'), w=c.clientWidth, h=c.clientHeight; if(!w) return;
+  g.clearRect(0,0,w,h);
+  const wsel = ride.state!=='idle' ? ride.workout : WORKOUTS[+$('selWorkout').value].steps ? WORKOUTS[+$('selWorkout').value] : null;
+  if(wsel){
+    $('profCap').textContent='Workout: '+wsel.name;
+    const tot=workoutTotal(wsel), maxW=Math.max(...wsel.steps.map(s=>Math.max(stepWatts(s,0),stepWatts(s,1))))*1.1;
+    let t=0;
+    for(const s of wsel.steps){
+      const x0=t/tot*w, x1=(t+s.d)/tot*w, y0=h-stepWatts(s,0)/maxW*h, y1=h-stepWatts(s,1)/maxW*h;
+      g.fillStyle=ZONE_COLORS[powerZone((stepWatts(s,0)+stepWatts(s,1))/2)];
+      g.beginPath(); g.moveTo(x0,h); g.lineTo(x0,y0); g.lineTo(x1,y1); g.lineTo(x1,h); g.fill();
+      t+=s.d;
+    }
+    if(ride.state!=='idle'){ const x=clamp((ride.elapsed-ride.workoutStart)/tot,0,1)*w; g.fillStyle='rgba(0,0,0,.45)'; g.fillRect(0,0,x,h); g.fillStyle='#fff'; g.fillRect(x-1,0,2,h); }
+  } else {
+    $('profCap').textContent='Streckenprofil: '+route.name;
+    const el=route.el, mn=Math.min(...el), mx=Math.max(...el), rng=Math.max(20,mx-mn);
+    g.fillStyle='#2f5a45'; g.beginPath(); g.moveTo(0,h);
+    for(let i=0;i<el.length;i+=2) g.lineTo(i/(el.length-1)*w, h-6-(el[i]-mn)/rng*(h-14));
+    g.lineTo(w,h); g.fill();
+    if(ride.state!=='idle'){ const x=((ride.dist%route.len)/route.len)*w, y=h-6-(elevAt(ride.dist)-mn)/rng*(h-14);
+      g.fillStyle='#ff7a1a'; g.beginPath(); g.arc(x,y,5,0,7); g.fill(); }
+    g.fillStyle='#8aa0b8'; g.font='11px system-ui'; g.fillText(`${(route.len/1000).toFixed(1)} km · ${Math.round(mx-mn)} m Höhendiff.`, 6, 13);
+  }
+}
+function drawChart(){
+  const c=$('chart'), g=c.getContext('2d'), w=c.clientWidth, h=c.clientHeight; if(!w) return;
+  g.clearRect(0,0,w,h);
+  const N=600, s=ride.samples.slice(-N), bw=w/N, maxP=Math.max(S.ftp*1.6, ...s.map(x=>x.p));
+  g.strokeStyle='rgba(255,255,255,.15)'; g.setLineDash([4,4]); g.beginPath(); const fy=h-S.ftp/maxP*h; g.moveTo(0,fy); g.lineTo(w,fy); g.stroke(); g.setLineDash([]);
+  s.forEach((x,i)=>{ g.fillStyle=ZONE_COLORS[powerZone(x.p)]; const bh=x.p/maxP*h; g.fillRect(i*bw,h-bh,Math.max(1,bw),bh); });
+  g.strokeStyle='#ff4d4f'; g.lineWidth=1.5; g.beginPath(); let started=false;
+  s.forEach((x,i)=>{ if(!x.hr) return; const y=h-(x.hr-60)/(S.maxHr-60)*h; started?g.lineTo(i*bw,y):g.moveTo(i*bw,y); started=true; });
+  g.stroke();
+  g.fillStyle='#8aa0b8'; g.font='10px system-ui'; g.fillText(`FTP ${S.ftp} W`, 4, fy-3);
+}
+
+/* ---------------- HUD ---------------- */
+let hintSince=0, hintDir=0;
+function updateHud(){
+  const p3=power3s(), hr=curHr(), cad=curCad();
+  $('vPower').innerHTML = (p3?Math.round(p3):'--')+'<small>W</small>';
+  $('vPower').style.color = p3 ? ZONE_COLORS[powerZone(p3)] : '';
+  $('vWkg').textContent = p3 ? (p3/S.weight).toFixed(2)+' W/kg · Z'+(powerZone(p3)+1) : '-- W/kg';
+  $('vHr').innerHTML = (hr||'--')+'<small>bpm</small>';
+  $('vHrZone').textContent = hr ? `Zone ${hrZone(hr)+1} · ${Math.round(hr/S.maxHr*100)} % HFmax` : ' ';
+  $('vCad').innerHTML = (cad?Math.round(cad):'--')+'<small>rpm</small>';
+  $('vSpeed').innerHTML = (ride.v*3.6).toFixed(1)+'<small>km/h</small>';
+  $('vDist').innerHTML = (ride.dist/1000).toFixed(2)+'<small>km</small>';
+  $('vTime').textContent = fmtTime(ride.elapsed);
+  $('vGrade').innerHTML = gradeAt(ride.dist).toFixed(1)+'<small>%</small>';
+  $('vGain').textContent = `↑ ${Math.round(ride.gain)} m`;
+  if(S.pacerWkg>0 && ride.state!=='idle'){
+    const gap=ride.pacerDist-ride.dist;
+    $('vPacer').textContent = (gap>0?'+':'')+Math.round(gap)+' m';
+    $('vPacer').style.color = gap>0 ? 'var(--warn)' : 'var(--ok)';
+    $('vPacerS').textContent = `${S.pacerWkg} W/kg · ${gap>0?'vor dir':'hinter dir'}`;
+  } else { $('vPacer').textContent='--'; $('vPacer').style.color=''; $('vPacerS').textContent=S.pacerWkg>0?`${S.pacerWkg} W/kg`:'aus'; }
+  const ps=ride.samples.map(x=>x.p), avg=ps.length?ps.reduce((a,b)=>a+b,0)/ps.length:0;
+  const np = ps.length>=30 ? summarize(ride.samples.slice(-3600),ride.startTime,null).np : avg;
+  $('vAvg').textContent = ps.length ? `${Math.round(avg)} / ${Math.round(np)}` : '--';
+  $('vKj').textContent = `${Math.round(ride.kj)} kJ`;
+
+  const box=$('hudWorkout');
+  if(ride.workout && ride.state!=='idle'){
+    box.style.display='block';
+    const ws=workoutState();
+    if(ws.done){
+      $('wStep').textContent='Workout beendet'; $('wTarget').textContent='Freie Fahrt'; $('wRemain').textContent='Beende die Fahrt, wenn du fertig bist'; $('hint').textContent='';
+      if(!ride.workoutDoneShown){ ride.workoutDoneShown=true; showBanner('💪 Workout geschafft!'); }
+      return;
+    }
+    const tgt=Math.round(ws.target);
+    $('wStep').textContent = `${ws.idx+1}/${ride.workout.steps.length} · ${ws.step.label}`;
+    $('wTarget').textContent = `${tgt} W`;
+    $('wTarget').style.color = ZONE_COLORS[powerZone(tgt)];
+    $('wRemain').textContent = `noch ${fmtTime(ws.remain)}` + (ws.next ? ` · danach ${ws.next.label} ${Math.round(stepWatts(ws.next,0))} W` : '');
+    // Hinweis für manuell geregelte Bikes (z.B. ICG): Widerstand anpassen
+    const erg = BT.ftmsCP && $('chkErg').checked;
+    const dev = p3 ? (p3-tgt)/tgt : -1, dir = dev < -.07 ? 1 : dev > .07 ? -1 : 0, now=performance.now();
+    if(dir!==hintDir){ hintDir=dir; hintSince=now; }
+    const el=$('hint');
+    if(ride.state!=='running'){ el.textContent=''; }
+    else if(erg){ el.textContent='ERG aktiv – der Trainer regelt'; el.style.color='var(--mut)'; }
+    else if(dir===0){ el.textContent='✓ Im Zielbereich'; el.style.color='var(--ok)'; }
+    else if(now-hintSince>2500){
+      el.textContent = dir>0 ? '▲ Mehr Widerstand oder höhere Kadenz' : '▼ Weniger Widerstand';
+      el.style.color = dir>0 ? 'var(--warn)' : 'var(--z5)';
+    }
+    if(ws.remain<=3.2 && ws.remain>0 && ws.next){ el.textContent=`Wechsel in ${Math.ceil(ws.remain)} …`; el.style.color='var(--txt)'; }
+  } else box.style.display='none';
+}
+
+let bannerT=null;
+function showBanner(msg){ const b=$('banner'); b.textContent=msg; b.style.display='block'; clearTimeout(bannerT); bannerT=setTimeout(()=>b.style.display='none',3500); }
+
+let wakeLock=null;
+async function requestWakeLock(){ try{ if('wakeLock' in navigator) wakeLock=await navigator.wakeLock.request('screen'); }catch(e){} }
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && ride.state==='running') requestWakeLock(); });
+
+/* ---------------- UI-Verdrahtung ---------------- */
+ROUTES.forEach((r,i)=>$('selRoute').add(new Option(r.name,i)));
+WORKOUTS.forEach((w,i)=>$('selWorkout').add(new Option(w.name, i)));
+$('selRoute').onchange = () => { route=ROUTES[+$('selRoute').value]; drawProfile(); };
+$('selWorkout').onchange = drawProfile;
+$('btnPower').onclick = connectPower;
+$('btnHr').onclick = connectHr;
+$('btnDemo').onclick = toggleDemo;
+$('btnStart').onclick = startRide;
+$('btnPause').onclick = pauseRide;
+$('btnStop').onclick = stopRide;
+$('btnSettings').onclick = () => { $('inFtp').value=S.ftp; $('inWeight').value=S.weight; $('inMaxHr').value=S.maxHr; $('inPacer').value=S.pacerWkg; $('dlgSettings').showModal(); };
+$('btnSetCancel').onclick = () => $('dlgSettings').close();
+$('btnSetSave').onclick = () => {
+  S.ftp=clamp(+$('inFtp').value||S.ftp,50,600); S.weight=clamp(+$('inWeight').value||S.weight,30,200);
+  S.maxHr=clamp(+$('inMaxHr').value||S.maxHr,120,230); S.pacerWkg=clamp(+$('inPacer').value||0,0,6);
+  saveSettings(); $('dlgSettings').close(); drawProfile(); drawChart();
+};
+$('btnSumClose').onclick = () => $('dlgSummary').close();
+$('btnExport').onclick = () => lastSummary && exportTcx(lastSummary);
+$('btnLast').onclick = () => {
+  const raw=localStorage.getItem('wk_lastRide'); if(!raw){ showBanner('Noch keine Fahrt gespeichert'); return; }
+  const o=JSON.parse(raw); showSummary(summarize(o.samples, o.start, o.ramp?{ramp:true}:null));
+};
+window.addEventListener('keydown', e => { if(e.code==='Space' && !e.target.closest('dialog')){ e.preventDefault(); ride.state==='running'?pauseRide():startRide(); } });
+window.addEventListener('beforeunload', e => { if(ride.state!=='idle'){ e.preventDefault(); e.returnValue=''; } });
+window.addEventListener('resize', resize);
+btAvailable();
+updateButtons();
+
+let lastT=performance.now(), hudT=0, profT=0;
+function frame(t){
+  const dt=Math.min(.25,(t-lastT)/1000); lastT=t;
+  tick(dt); render(dt);
+  hudT+=dt; if(hudT>.2){ hudT=0; updateHud(); }
+  profT+=dt; if(profT>1){ profT=0; if(ride.state!=='idle') drawProfile(); }
+  requestAnimationFrame(frame);
+}
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
