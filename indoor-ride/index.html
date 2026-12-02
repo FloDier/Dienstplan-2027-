@@ -315,7 +315,7 @@ async function connectWithRetry(dev, setup, dotId, kind){
     setDot(dotId,'wait');
     try { btLog(`${kind}: verbinde mit „${dev.name||'?'}“ (Versuch ${tries+1})`); await setup(dev); setDot(dotId,'on'); tries=0; btLog(`${kind}: verbunden ✓`); showBanner(`${dev.name||kind} verbunden`); }
     catch(e){
-      console.warn(kind, e); btLog(`${kind}: FEHLER ${e.name||''}: ${e.message||e}`);
+      console.warn(kind, e); btLog(`${kind}: FEHLER ${errText(e)}`);
       if(BT[kind]!==dev) return;
       if(++tries<=5){ setTimeout(attempt, 1000*tries); } else { setDot(dotId,''); showBanner(`${kind==='hr'?'HF-Gurt':'Bike'}: Verbindung fehlgeschlagen – Details unter ⚙ → Bluetooth-Protokoll`); }
     }
@@ -330,23 +330,43 @@ async function connectWithRetry(dev, setup, dotId, kind){
   await attempt();
 }
 
+// Fehler als Text – Bluefy liefert teils Strings oder Objekte ohne name/message
+function errText(e){ if(e==null) return String(e); if(typeof e==='string') return 'String: '+e;
+  const parts=[e.name, e.message, e.code!=null?'code '+e.code:''].filter(Boolean);
+  if(parts.length) return parts.join(': ');
+  try{ const j=JSON.stringify(e); if(j && j!=='{}') return typeof e+' '+j; }catch(_){}
+  return typeof e+' '+String(e)+' ['+Object.getOwnPropertyNames(Object(e)).join(',')+']'; }
+
+let powerPickAll=false;   // nach einem Fehlschlag: nächstes Antippen zeigt ALLE Geräte
+function setPowerPickAll(v){ powerPickAll=v; $('btnPower').lastChild.textContent = v ? 'Bike (alle Geräte)' : 'Bike / Powermeter'; }
 async function connectPower(){
   if(!btAvailable()) return;
+  const all = powerPickAll;
+  const opts = all
+    ? { acceptAllDevices:true, optionalServices:[U(0x1818),U(0x1826),U(0x180d),U(0x1816)] }
+    : { filters:[{services:[U(0x1818)]},{services:[U(0x1826)]},{namePrefix:'Bike'},{namePrefix:'ICG'}],
+        optionalServices:[U(0x1818),U(0x1826),U(0x180d),U(0x1816)] };
+  let dev;
   try{
-    btLog('power: Geräteauswahl geöffnet');
-    const dev = await navigator.bluetooth.requestDevice({
-      filters:[{services:[U(0x1818)]},{services:[U(0x1826)]}],
-      optionalServices:[U(0x1818),U(0x1826),U(0x180d),U(0x1816)]
-    });
-    btLog(`power: ausgewählt „${dev.name||'?'}“`);
-    if(BT.power && BT.power.gatt.connected) BT.power.gatt.disconnect();
+    btLog(`power: Geräteauswahl geöffnet (${all?'alle Geräte':'Filter: Leistung/FTMS/Bike*/ICG*'})`);
+    dev = await navigator.bluetooth.requestDevice(opts);
+  }catch(e){
+    btLog(`power: Auswahl ohne Gerät beendet – ${errText(e)}`);
+    if(!all){ setPowerPickAll(true); showBanner('Bike nicht in der Liste? Nochmal „Bike (alle Geräte)“ antippen – dann erscheinen alle Bluetooth-Geräte.'); }
+    else { setPowerPickAll(false); showBanner('Kein Gerät gewählt – Konsole wach? Andere Apps (ICG, Zwift) geschlossen?'); }
+    return;
+  }
+  btLog(`power: ausgewählt „${dev.name||'?'}“ (id ${dev.id||'?'})`);
+  setPowerPickAll(false);
+  try{
+    if(BT.power && BT.power!==dev && BT.power.gatt.connected) BT.power.gatt.disconnect();
     BT.power = dev;
     await connectWithRetry(dev, setupPower, 'dotPower', 'power');
-  }catch(e){ btLog(`power: Auswahl beendet – ${e.name}: ${e.message}`); if(e.name!=='NotFoundError') showBanner('Bluetooth: '+e.message); }
+  }catch(e){ btLog(`power: FEHLER ${errText(e)}`); showBanner('Bluetooth: '+errText(e)); }
 }
 
 async function getSvc(server, n){ try{ const s=await server.getPrimaryService(U(n)); btLog(`  Dienst 0x${n.toString(16)} gefunden`); return s; }
-  catch(e){ btLog(`  Dienst 0x${n.toString(16)} nicht vorhanden (${e.name})`); return null; } }
+  catch(e){ btLog(`  Dienst 0x${n.toString(16)} nicht vorhanden (${errText(e)})`); return null; } }
 async function subscribe(svc, n, name, fn){
   const ch=await svc.getCharacteristic(U(n));
   ch.addEventListener('characteristicvaluechanged', e => { logPacket(name, e.target.value); safe(fn, e.target.value); });
@@ -454,7 +474,7 @@ async function connectHr(){
       const svc = await server.getPrimaryService(U(0x180d)); btLog('  Dienst Herzfrequenz gefunden');
       await subscribe(svc, 0x2a37, 'HF', parseHr);
     }, 'dotHr', 'hr');
-  }catch(e){ btLog(`hr: Auswahl beendet – ${e.name}: ${e.message}`); if(e.name!=='NotFoundError') showBanner('Bluetooth: '+e.message); }
+  }catch(e){ btLog(`hr: Auswahl beendet – ${errText(e)}`); if(e && e.name && e.name!=='NotFoundError') showBanner('Bluetooth: '+errText(e)); }
 }
 function parseHr(dv){ const f=dv.getUint8(0); setHr(f & 1 ? dv.getUint16(1,true) : dv.getUint8(1)); }
 
