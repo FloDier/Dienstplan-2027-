@@ -174,6 +174,7 @@
     <label for="inPacer">Pacer-Tempo (W/kg)</label><input id="inPacer" type="number" min="0" max="6" step="0.1">
   </div>
   <p class="note">Die FTP bestimmt die Wattvorgaben in den Workouts und die Zonenfarben. Den Wert kannst du mit dem Workout „Ramp-Test“ ermitteln. Das Körpergewicht geht in die Tempo-Physik und die W/kg ein. Den Pacer auf 0 stellen, um ihn auszublenden.</p>
+  <div style="margin:.8rem 0"><button class="btn" id="btnBtLog">🔧 Bluetooth-Protokoll anzeigen</button></div>
   <h3 style="margin:1.2rem 0 .4rem">Strava-Verbindung</h3>
   <p class="note" id="stvStatus">Nicht verbunden.</p>
   <details id="stvSetup"><summary class="note" style="cursor:pointer">Einrichtung (einmalig, ca. 5 Minuten)</summary>
@@ -188,6 +189,13 @@
   </div></details>
   <div style="display:flex;gap:.5rem;margin:.6rem 0 1rem;flex-wrap:wrap"><button class="btn" id="btnStvConnect">🔗 Mit Strava verbinden</button><button class="btn" id="btnStvDisconnect">Trennen</button></div>
   <div style="display:flex;justify-content:flex-end;gap:.5rem"><button class="btn" id="btnSetCancel">Abbrechen</button><button class="btn primary" id="btnSetSave">Speichern</button></div>
+</dialog>
+
+<dialog id="dlgBtLog">
+  <h2>Bluetooth-Protokoll</h2>
+  <p class="note">Zeigt jeden Schritt beim Verbinden. Bei Problemen auf „Kopieren“ tippen und den Text in den Chat einfügen.</p>
+  <pre id="btLogText" style="background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.5rem;max-height:50vh;overflow:auto;font-size:.72rem;white-space:pre-wrap"></pre>
+  <div style="display:flex;justify-content:flex-end;gap:.5rem"><button class="btn" id="btnBtLogCopy">📋 Kopieren</button><button class="btn primary" id="btnBtLogClose">Schließen</button></div>
 </dialog>
 
 <dialog id="dlgCal">
@@ -279,7 +287,15 @@ function power3s(){
 
 /* ---------------- Bluetooth ---------------- */
 const BT = { power:null, hr:null, powerSource:null, ftmsCP:null, cpQueue:Promise.resolve(), demo:null };
-const UUID = s => BluetoothUUID.getService(s);
+// Volle 128-Bit-UUIDs als Text: funktioniert auch in Browsern ohne BluetoothUUID (z. B. Bluefy)
+const U = n => '0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb';
+const btLogLines=[];
+function btLog(msg){ const t=new Date().toTimeString().slice(0,8); btLogLines.push(t+'  '+msg); if(btLogLines.length>300) btLogLines.shift();
+  const el=document.getElementById('btLogText'); if(el && document.getElementById('dlgBtLog').open) el.textContent=btLogLines.join('\n'); }
+const hex = dv => Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)).map(b=>b.toString(16).padStart(2,'0')).join(' ');
+const pktCount={};
+function logPacket(name, dv){ pktCount[name]=(pktCount[name]||0)+1; const n=pktCount[name];
+  if(n<=3 || n===10 || n===100 || n%1000===0) btLog(`Daten ${name} #${n}: ${hex(dv)}`); }
 
 function btAvailable(){
   if(navigator.bluetooth) return true;
@@ -297,16 +313,17 @@ async function connectWithRetry(dev, setup, dotId, kind){
   let tries=0;
   const attempt = async () => {
     setDot(dotId,'wait');
-    try { await setup(dev); setDot(dotId,'on'); tries=0; showBanner(`${dev.name||kind} verbunden`); }
+    try { btLog(`${kind}: verbinde mit „${dev.name||'?'}“ (Versuch ${tries+1})`); await setup(dev); setDot(dotId,'on'); tries=0; btLog(`${kind}: verbunden ✓`); showBanner(`${dev.name||kind} verbunden`); }
     catch(e){
-      console.warn(kind, e);
+      console.warn(kind, e); btLog(`${kind}: FEHLER ${e.name||''}: ${e.message||e}`);
       if(BT[kind]!==dev) return;
-      if(++tries<=5){ setTimeout(attempt, 1000*tries); } else { setDot(dotId,''); showBanner(`${kind==='hr'?'HF-Gurt':'Bike'}: Verbindung fehlgeschlagen`); }
+      if(++tries<=5){ setTimeout(attempt, 1000*tries); } else { setDot(dotId,''); showBanner(`${kind==='hr'?'HF-Gurt':'Bike'}: Verbindung fehlgeschlagen – Details unter ⚙ → Bluetooth-Protokoll`); }
     }
   };
   dev.addEventListener('gattserverdisconnected', () => {
     if(BT[kind]!==dev) return;
     if(kind==='power'){ BT.ftmsCP=null; }
+    btLog(`${kind}: Verbindung getrennt`);
     showBanner(`${dev.name||kind} getrennt – versuche neu zu verbinden …`);
     tries=0; setTimeout(attempt, 800);
   });
@@ -316,55 +333,52 @@ async function connectWithRetry(dev, setup, dotId, kind){
 async function connectPower(){
   if(!btAvailable()) return;
   try{
+    btLog('power: Geräteauswahl geöffnet');
     const dev = await navigator.bluetooth.requestDevice({
-      filters:[{services:[0x1818]},{services:[0x1826]}],
-      optionalServices:[0x1818,0x1826,0x180d]
+      filters:[{services:[U(0x1818)]},{services:[U(0x1826)]}],
+      optionalServices:[U(0x1818),U(0x1826),U(0x180d),U(0x1816)]
     });
+    btLog(`power: ausgewählt „${dev.name||'?'}“`);
     if(BT.power && BT.power.gatt.connected) BT.power.gatt.disconnect();
     BT.power = dev;
     await connectWithRetry(dev, setupPower, 'dotPower', 'power');
-  }catch(e){ if(e.name!=='NotFoundError') showBanner('Bluetooth: '+e.message); }
+  }catch(e){ btLog(`power: Auswahl beendet – ${e.name}: ${e.message}`); if(e.name!=='NotFoundError') showBanner('Bluetooth: '+e.message); }
+}
+
+async function getSvc(server, n){ try{ const s=await server.getPrimaryService(U(n)); btLog(`  Dienst 0x${n.toString(16)} gefunden`); return s; }
+  catch(e){ btLog(`  Dienst 0x${n.toString(16)} nicht vorhanden (${e.name})`); return null; } }
+async function subscribe(svc, n, name, fn){
+  const ch=await svc.getCharacteristic(U(n));
+  ch.addEventListener('characteristicvaluechanged', e => { logPacket(name, e.target.value); safe(fn, e.target.value); });
+  await ch.startNotifications(); btLog(`  ${name}: Benachrichtigungen aktiv`); return ch;
 }
 
 async function setupPower(dev){
   const server = await dev.gatt.connect();
-  const services = await server.getPrimaryServices();
-  const ids = services.map(s=>s.uuid);
-  const hasCps = ids.includes(UUID(0x1818)), hasFtms = ids.includes(UUID(0x1826));
-  BT.powerSource = hasCps ? 'cps' : 'ftms';
-  if(hasCps){
-    const ch = await (await server.getPrimaryService(0x1818)).getCharacteristic(0x2a63);
-    ch.addEventListener('characteristicvaluechanged', e => safe(parseCps, e.target.value));
-    await ch.startNotifications();
-  }
-  if(hasFtms){
-    const svc = await server.getPrimaryService(0x1826);
+  btLog('  GATT verbunden');
+  const cps = await getSvc(server, 0x1818), ftms = await getSvc(server, 0x1826);
+  if(!cps && !ftms) throw new Error('Weder Cycling-Power- noch FTMS-Dienst gefunden');
+  BT.powerSource = cps ? 'cps' : 'ftms';
+  if(cps) await subscribe(cps, 0x2a63, 'Leistung(CPS)', parseCps);
+  if(ftms){
+    try{ await subscribe(ftms, 0x2ad2, 'IndoorBike(FTMS)', parseIbd); }catch(e){ btLog(`  IndoorBike(FTMS) nicht verfügbar: ${e.message}`); }
     try{
-      const ibd = await svc.getCharacteristic(0x2ad2);
-      ibd.addEventListener('characteristicvaluechanged', e => safe(parseIbd, e.target.value));
-      await ibd.startNotifications();
-    }catch(e){ console.info('Keine Indoor Bike Data', e); }
-    try{
-      const cp = await svc.getCharacteristic(0x2ad9);
-      cp.addEventListener('characteristicvaluechanged', ()=>{});
+      const cp = await ftms.getCharacteristic(U(0x2ad9));
+      cp.addEventListener('characteristicvaluechanged', e=>logPacket('FTMS-Steuerung', e.target.value));
       await cp.startNotifications();
       BT.ftmsCP = cp;
       await cpWrite([0x00]);           // Request Control
       await cpWrite([0x07]);           // Start/Resume
+      btLog('  FTMS-Steuerung verfügbar (ERG/Sim)');
       showBanner('Smart-Trainer steuerbar: ERG / Steigungs-Sim verfügbar');
-    }catch(e){ BT.ftmsCP=null; console.info('Kein FTMS Control Point', e); }
+    }catch(e){ BT.ftmsCP=null; btLog('  keine FTMS-Steuerung (normal bei ICG)'); }
   }
   // Manche Bikes liefern die HF eines gekoppelten Gurts mit
-  if(ids.includes(UUID(0x180d)) && !BT.hr){
-    try{
-      const hrc = await (await server.getPrimaryService(0x180d)).getCharacteristic(0x2a37);
-      hrc.addEventListener('characteristicvaluechanged', e => { if(!BT.hr) safe(parseHr, e.target.value); });
-      await hrc.startNotifications();
-    }catch(e){}
-  }
+  if(!BT.hr){ const hrs=await getSvc(server, 0x180d); if(hrs){ try{ await subscribe(hrs, 0x2a37, 'HF(vom Bike)', dv=>{ if(!BT.hr) parseHr(dv); }); }catch(e){} } }
+  setTimeout(()=>{ if(!pktCount['Leistung(CPS)'] && !pktCount['IndoorBike(FTMS)']) btLog('⚠ Nach 8 s noch keine Daten vom Bike – treten, damit die Konsole sendet?'); }, 8000);
 }
 
-function safe(fn, dv){ try{ fn(dv); }catch(e){ console.warn('Parse-Fehler', e); } }
+function safe(fn, dv){ try{ fn(dv); }catch(e){ console.warn('Parse-Fehler', e); btLog('Parse-Fehler: '+e.message+' bei '+hex(dv)); } }
 
 // Cycling Power Measurement 0x2A63
 let lastCrank=null;
@@ -430,16 +444,17 @@ function ftmsSetGrade(g){
 async function connectHr(){
   if(!btAvailable()) return;
   try{
-    const dev = await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]});
+    btLog('hr: Geräteauswahl geöffnet');
+    const dev = await navigator.bluetooth.requestDevice({filters:[{services:[U(0x180d)]}]});
+    btLog(`hr: ausgewählt „${dev.name||'?'}“`);
     if(BT.hr && BT.hr.gatt.connected) BT.hr.gatt.disconnect();
     BT.hr = dev;
     await connectWithRetry(dev, async d => {
-      const server = await d.gatt.connect();
-      const ch = await (await server.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
-      ch.addEventListener('characteristicvaluechanged', e => safe(parseHr, e.target.value));
-      await ch.startNotifications();
+      const server = await d.gatt.connect(); btLog('  GATT verbunden');
+      const svc = await server.getPrimaryService(U(0x180d)); btLog('  Dienst Herzfrequenz gefunden');
+      await subscribe(svc, 0x2a37, 'HF', parseHr);
     }, 'dotHr', 'hr');
-  }catch(e){ if(e.name!=='NotFoundError') showBanner('Bluetooth: '+e.message); }
+  }catch(e){ btLog(`hr: Auswahl beendet – ${e.name}: ${e.message}`); if(e.name!=='NotFoundError') showBanner('Bluetooth: '+e.message); }
 }
 function parseHr(dv){ const f=dv.getUint8(0); setHr(f & 1 ? dv.getUint16(1,true) : dv.getUint8(1)); }
 
@@ -1209,6 +1224,12 @@ $('btnPause').onclick = pauseRide;
 $('btnStop').onclick = stopRide;
 $('btnSettings').onclick = () => { updateStvUi(); $('inFtp').value=S.ftp; $('inWeight').value=S.weight; $('inMaxHr').value=S.maxHr; $('inPacer').value=S.pacerWkg; $('dlgSettings').showModal(); };
 $('btnSetCancel').onclick = () => $('dlgSettings').close();
+$('btnBtLog').onclick = () => { $('dlgSettings').close(); $('btLogText').textContent = btLogLines.length ? btLogLines.join('\n') : 'Noch keine Einträge. Erst „Bike / Powermeter“ oder „Herzfrequenz“ antippen.'; $('dlgBtLog').showModal(); };
+$('btnBtLogClose').onclick = () => $('dlgBtLog').close();
+$('btnBtLogCopy').onclick = async () => { const t=btLogLines.join('\n')+'\n\nBrowser: '+navigator.userAgent;
+  try{ await navigator.clipboard.writeText(t); showBanner('Protokoll kopiert'); }
+  catch(e){ const r=document.createRange(); r.selectNodeContents($('btLogText')); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); showBanner('Text markiert – jetzt „Kopieren“ wählen'); } };
+btLog('App gestartet · Bluetooth im Browser: '+(navigator.bluetooth?'ja':'NEIN'));
 $('btnSetSave').onclick = () => {
   S.ftp=clamp(+$('inFtp').value||S.ftp,50,600); S.weight=clamp(+$('inWeight').value||S.weight,30,200);
   S.maxHr=clamp(+$('inMaxHr').value||S.maxHr,120,230); S.pacerWkg=clamp(+$('inPacer').value||0,0,6);
