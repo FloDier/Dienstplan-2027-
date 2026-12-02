@@ -2429,8 +2429,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           var gn = function (x) { return String(x || "").trim().toLowerCase().replace(/\s+/g, " "); };
           var alt = GAESTE.filter(function (x) { return g[x] && gn(g[x]) === gn(name); })[0];
           if (alt && window.confirm("Heute gibt es schon den Gast „" + g[alt] + "“ (" + alt + ").\n\nBist du das? Dann bekommst du deinen Platz mit deiner Bestellung zurück.")) {
-            window.ESStore.set("anwesend", function (x) { var y = Object.assign({}, x); y[alt] = true; return y; });
             ich = { name: alt, gast: true, anzeige: g[alt] };
+            window.ESStore.set("anwesend", function (x) { var y = Object.assign({}, x); y[alt] = true; return y; });
             localStorage.setItem(LS_ICH, JSON.stringify(ich));
             linkOhneGast();
             setTimeout(function () { location.reload(); }, 600);
@@ -2440,8 +2440,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           if (!frei.length) { $("#ok").disabled = false; $("#e").textContent = "Alle 4 Gast-Plätze sind belegt – bitte beim Hausl melden."; return; }
           var slot = frei[0];
           window.ESStore.set("gastNamen", function (x) { var y = Object.assign({}, x); y[slot] = name; return y; });
-          window.ESStore.set("anwesend", function (x) { var y = Object.assign({}, x); y[slot] = true; return y; });
           ich = { name: slot, gast: true, anzeige: name };
+          window.ESStore.set("anwesend", function (x) { var y = Object.assign({}, x); y[slot] = true; return y; });
           localStorage.setItem(LS_ICH, JSON.stringify(ich));
           linkOhneGast();
           setTimeout(function () { location.reload(); }, 600); // Speichern abwarten
@@ -2521,7 +2521,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       else if (B !== k.paypal && !A) window.ESStore.set("paypalAbend", k.paypal); // zweiter Hausl → Abendessen
     },
     darfAlle: function () { return offen || !!(window.ESIntern && window.ESIntern.hauslFrei()); },
-    darf: function (n) { return offen || istGast(n) || (!!ich && n === ich.name) || !!(window.ESIntern && window.ESIntern.hauslFrei()); },
+    darf: function (n) { return offen || (!!ich && n === ich.name) || !!(window.ESIntern && window.ESIntern.hauslFrei()); },
     verweigert: function (n) {
       if (!ich) { if (konten) schrittName(); return; }
       window.alert("Du bist als " + (ich.gast ? ich.anzeige + " (Gast)" : ich.name) + " angemeldet.\n\nNur " + n + " selbst kann hier bestellen oder sich anwesend melden (oder der Hausl über „Für Kollegen bestellen“ im Dashboard).");
