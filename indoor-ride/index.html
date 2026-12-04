@@ -794,10 +794,26 @@ const stv = {
       throw new Error(dup?'Diese Fahrt ist schon in Strava vorhanden':'Strava: '+j.error);
     }
     if(!j.activity_id) throw new Error('Strava braucht länger – die Fahrt erscheint gleich in deinem Feed');
-    // Sportart auf „Virtuelle Radfahrt“ setzen
-    await fetch('https://www.strava.com/api/v3/activities/'+j.activity_id,{method:'PUT',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},
-      body:JSON.stringify({sport_type:'VirtualRide', trainer:true})}).catch(()=>{});
+    // Sportart auf „Virtuelle Radfahrt“ setzen – direkt nach dem Upload ist die Aktivität oft noch gesperrt,
+    // deshalb mehrfach versuchen und das Ergebnis prüfen.
+    this.lastTypeFix = await this.setVirtual(j.activity_id, tok, onStatus);
     return j.activity_id;
+  },
+  async setVirtual(id, tok, onStatus){
+    let last='';
+    for(let i=0;i<6;i++){
+      if(i) { onStatus('Setze „Virtuelle Radfahrt“ … (Versuch '+(i+1)+')'); await new Promise(ok=>setTimeout(ok, 1500*i)); }
+      try{
+        const r=await fetch('https://www.strava.com/api/v3/activities/'+id,{method:'PUT',
+          headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},
+          body:JSON.stringify({sport_type:'VirtualRide', type:'VirtualRide', trainer:true})});
+        const a=await r.json().catch(()=>({}));
+        if(r.ok && (a.sport_type==='VirtualRide' || a.type==='VirtualRide' || a.sport_type===undefined)) return {ok:true};
+        last = r.ok ? 'Typ blieb '+(a.sport_type||a.type) : (r.status+' '+(a.message||'')+(a.errors?' '+JSON.stringify(a.errors):''));
+      }catch(e){ last=errText(e); }
+    }
+    console.warn('VirtualRide fehlgeschlagen', last);
+    return {ok:false, err:last};
   }
 };
 function updateStvUi(){
@@ -819,7 +835,10 @@ async function uploadLast(){
     r.uploaded=id;
     try{ const o=JSON.parse(store.get('wk_lastRide')||'null'); if(o && new Date(o.start).getTime()===r.start.getTime()){ o.uploaded=id; store.set('wk_lastRide',JSON.stringify(o)); } }catch(e){}
     b.textContent='✓ Hochgeladen';
-    $('sumNote').innerHTML=`✓ In Strava gespeichert als Virtuelle Radfahrt. <a href="https://www.strava.com/activities/${id}" target="_blank" style="color:var(--acc)">In Strava öffnen</a>`;
+    const fx=stv.lastTypeFix||{ok:false};
+    $('sumNote').innerHTML = (fx.ok ? '✓ In Strava gespeichert als <b>Virtuelle Radfahrt</b>.'
+        : `✓ In Strava gespeichert (als Indoor-Radfahrt). „Virtuelle Radfahrt“ ließ sich nicht setzen (${fx.err||'unbekannt'}) – in Strava unter „Bearbeiten → Sportart“ umstellen.`)
+      + ` <a href="https://www.strava.com/activities/${id}" target="_blank" style="color:var(--acc)">In Strava öffnen</a>`;
   }catch(e){ b.disabled=false; b.textContent='⬆ Erneut versuchen'; $('sumNote').textContent='⚠ '+e.message; }
 }
 
