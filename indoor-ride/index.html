@@ -42,6 +42,12 @@
   #hudWorkout{top:.75rem;left:50%;transform:translateX(-50%);text-align:center;min-width:16rem;display:none}
   #hudWorkout .v{font-size:2.2rem}
   #hint{font-weight:800;font-size:1.05rem;margin-top:.2rem;min-height:1.3rem}
+  /* Große Bildschirme: Workout-Feld links unter den Werten statt mittig darüber */
+  #hudLeft{top:.75rem;left:.75rem;display:flex;flex-direction:column;align-items:flex-start;gap:.5rem}
+  #hudLeft > .hud{position:static}
+  #hudLeft > #hudWorkout{transform:none;text-align:left;min-width:0;max-width:21rem}
+  #hudLeft > #hudWorkout .v{font-size:1.6rem}
+  #hudLeft > #hudWorkout #hint{font-size:.9rem;min-height:0}
   #hudRight{top:.75rem;right:.75rem;display:flex;flex-direction:column;gap:.5rem;align-items:flex-end}
   #recBox{bottom:.75rem;left:50%;transform:translateX(-50%);text-align:center;min-width:19rem;display:none}
   #recBox .v{font-size:1.5rem}
@@ -79,6 +85,10 @@
     .tile .v{font-size:1.05rem}.tile.big .v{font-size:1.35rem}
     .tile .v small{font-size:.6rem}
     .tile .s{display:none}
+    #hudLeft{display:contents}
+    #hudLeft > .hud{position:absolute}
+    #hudLeft > #hudWorkout{left:50%;transform:translateX(-50%);text-align:center;max-width:none}
+    #hudLeft > #hudWorkout .v{font-size:1.3rem}
     #hudWorkout{top:auto;bottom:4.6rem;min-width:0;width:calc(100% - .8rem)}
     #hudWorkout .v{font-size:1.3rem}
     #hint{font-size:.85rem}
@@ -97,7 +107,7 @@
   @media (max-width:760px){ #hudMain{grid-template-columns:repeat(2,auto)} }
   @media (max-height:500px){
     #bottom{display:none}
-    #hudWorkout{top:.4rem;bottom:auto;width:auto;min-width:10rem}
+    #hudLeft > #hudWorkout{top:.4rem;bottom:auto;width:auto;min-width:10rem}
     #recBox{width:auto;max-width:72%}
     #recNext span{display:none}
   }
@@ -122,6 +132,7 @@
 
   <div id="stage">
     <canvas id="world"></canvas>
+    <div class="hud" id="hudLeft">
     <div class="hud" id="hudMain">
       <div class="tile big"><div class="l">Leistung (3 s)</div><div class="v" id="vPower">--<small>W</small></div><div class="s" id="vWkg">-- W/kg</div></div>
       <div class="tile big"><div class="l">Herzfrequenz</div><div class="v" id="vHr">--<small>bpm</small></div><div class="s" id="vHrZone">&nbsp;</div></div>
@@ -136,6 +147,7 @@
       <div class="s" id="wRemain">--</div>
       <div class="s" id="wFtp" style="display:none"></div>
       <div id="hint"></div>
+    </div>
     </div>
     <div class="hud" id="hudRight">
       <div class="tile"><div class="l">Steigung</div><div class="v" id="vGrade">0.0<small>%</small></div><div class="s" id="vGain">↑ 0 m</div></div>
