@@ -785,8 +785,12 @@ const stv = {
   },
   async upload(r, onStatus){
     const tok=await this.token();
-    const name='Winterkurbel'+(r.route?' · '+r.route.split(' · ')[0]:'')+(r.workoutName?' · '+r.workoutName.split(' · ')[0]:'');
-    const desc=`Indoor-Training mit Winterkurbel\n${(r.dist/1000).toFixed(1)} km · ${Math.round(r.avgP)} W Ø · NP ${Math.round(r.np)} W · TSS ${Math.round(r.tss)}`+(r.route?`\nStrecke: ${r.route}`:'');
+    // Mit Workout ist die Strecke nur Kulisse → nicht in Titel/Beschreibung
+    const name = r.workoutName ? 'Winterkurbel · '+r.workoutName.split(' · ')[0]
+      : 'Winterkurbel'+(r.route?' · '+r.route.split(' · ')[0]:'');
+    const desc=`Indoor-Training mit Winterkurbel\n${(r.dist/1000).toFixed(1)} km · ${Math.round(r.avgP)} W Ø · NP ${Math.round(r.np)} W · TSS ${Math.round(r.tss)}`
+      + (r.ramp && r.best60>0 ? `\nRamp-Test: beste Minute ${Math.round(r.best60)} W → geschätzte FTP ${Math.round(r.best60*.75)} W` : '')
+      + (!r.workoutName && r.route ? `\nStrecke: ${r.route}` : '');
     const fd=new FormData();
     fd.append('file', new Blob([buildTcx(r)],{type:'application/xml'}), 'winterkurbel.tcx');
     fd.append('data_type','tcx'); fd.append('name',name); fd.append('description',desc); fd.append('trainer','1');
