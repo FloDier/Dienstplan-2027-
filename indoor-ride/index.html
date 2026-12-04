@@ -134,6 +134,7 @@
       <div class="l" id="wStep">Intervall</div>
       <div class="v" id="wTarget">-- W</div>
       <div class="s" id="wRemain">--</div>
+      <div class="s" id="wFtp" style="display:none"></div>
       <div id="hint"></div>
     </div>
     <div class="hud" id="hudRight">
@@ -599,7 +600,7 @@ function startRide(){
   if(ride.state==='paused'){ ride.state='running'; updateButtons(); return; }
   const wDef = WORKOUTS[+$('selWorkout').value];
   Object.assign(ride, {state:'running', elapsed:0, dist:0, v:0, gain:0, lastAlt:elevAt(0), kj:0, pacerDist:0, pacerV:0,
-    samples:[], startTime:new Date(), workout:wDef.steps?wDef:null, workoutStart:0, secAcc:0, pAcc:0, workoutDoneShown:false, seeked:false});
+    samples:[], startTime:new Date(), workout:wDef.steps?wDef:null, workoutStart:0, secAcc:0, pAcc:0, workoutDoneShown:false, seeked:false, liveBest60:0, liveBestN:0});
   lastErg=null; lastSim=null;
   requestWakeLock();
   updateButtons(); drawProfile(); drawChart();
@@ -1214,6 +1215,7 @@ function updateHud(){
     $('wTarget').textContent = `${tgt} W`;
     $('wTarget').style.color = ZONE_COLORS[powerZone(tgt)];
     $('wRemain').textContent = `noch ${fmtTime(ws.remain)}` + (ws.next ? ` · danach ${ws.next.label} ${Math.round(stepWatts(ws.next,0))} W` : '');
+    updateLiveFtp(ws);
     // Hinweis für manuell geregelte Bikes (z.B. ICG): Widerstand anpassen
     const erg = BT.ftmsCP && $('chkErg').checked;
     const dev = p3 ? (p3-tgt)/tgt : -1, dir = dev < -.07 ? 1 : dev > .07 ? -1 : 0, now=performance.now();
@@ -1229,6 +1231,25 @@ function updateHud(){
     }
     if(ws.remain<=3.2 && ws.remain>0 && ws.next){ el.textContent=`Wechsel in ${Math.ceil(ws.remain)} …`; el.style.color='var(--txt)'; }
   } else box.style.display='none';
+}
+
+// Live-FTP beim Ramp-Test: beste 60-s-Leistung (gleitend, inkrementell) × 0,75
+function updateLiveFtp(ws){
+  const el=$('wFtp');
+  if(!ride.workout || !ride.workout.ramp){ el.style.display='none'; return; }
+  const sm=ride.samples, n=sm.length;
+  if(n<ride.liveBestN){ ride.liveBest60=0; ride.liveBestN=0; }
+  for(let i=Math.max(ride.liveBestN,59); i<n; i++){
+    let sum=0; for(let k=i-59;k<=i;k++) sum+=sm[k].p;
+    ride.liveBest60=Math.max(ride.liveBest60, sum/60);
+  }
+  ride.liveBestN=n;
+  el.style.display='block';
+  if(n<60){ el.innerHTML=`🎯 FTP-Schätzung erscheint nach 1 min (noch ${60-n} s)`; return; }
+  const best=Math.round(ride.liveBest60), ftp=Math.round(ride.liveBest60*.75);
+  let txt=`🎯 Beste Minute <b>${best} W</b> → FTP ≈ <b style="color:var(--acc)">${ftp} W</b>`;
+  if(ws && ws.step && ws.step.abs){ const f=Math.round(ws.step.abs*.75); if(f>ftp) txt+=`<br>Diese Stufe 1 min halten → FTP ${f} W`; }
+  el.innerHTML=txt;
 }
 
 let bannerT=null;
