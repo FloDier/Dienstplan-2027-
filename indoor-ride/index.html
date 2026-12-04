@@ -310,24 +310,44 @@ function btAvailable(){
 
 function setDot(id, state){ const d=$(id); d.className='dot'+(state==='on'?' on':state==='wait'?' wait':''); }
 
+const pkOf = kind => kind==='hr' ? (pktCount['HF']||0) : (pktCount['Leistung(CPS)']||0)+(pktCount['IndoorBike(FTMS)']||0);
 async function connectWithRetry(dev, setup, dotId, kind){
-  let tries=0;
+  const st = dev.__wk || (dev.__wk = {});
+  st.tries=0; st.quick=0; st.stopped=false; st.busy=false;
   const attempt = async () => {
-    setDot(dotId,'wait');
-    try { btLog(`${kind}: verbinde mit „${dev.name||'?'}“ (Versuch ${tries+1})`); await setup(dev); setDot(dotId,'on'); tries=0; btLog(`${kind}: verbunden ✓`); showBanner(`${dev.name||kind} verbunden`); }
+    if(BT[kind]!==dev || st.stopped || st.busy) return;
+    st.busy=true; setDot(dotId,'wait');
+    try { btLog(`${kind}: verbinde mit „${dev.name||'?'}“ (Versuch ${st.tries+1})`); await setup(dev);
+      st.okAt=performance.now(); st.pk0=pkOf(kind); st.tries=0;
+      setDot(dotId,'on'); btLog(`${kind}: verbunden ✓`); showBanner(`${dev.name||kind} verbunden`); }
     catch(e){
       console.warn(kind, e); btLog(`${kind}: FEHLER ${errText(e)}`);
-      if(BT[kind]!==dev) return;
-      if(++tries<=5){ setTimeout(attempt, 1000*tries); } else { setDot(dotId,''); showBanner(`${kind==='hr'?'HF-Gurt':'Bike'}: Verbindung fehlgeschlagen – Details unter ⚙ → Bluetooth-Protokoll`); }
-    }
+      if(BT[kind]===dev){
+        if(++st.tries<=5){ setTimeout(attempt, 1000*st.tries); }
+        else { setDot(dotId,''); showBanner(`${kind==='hr'?'HF-Gurt':'Bike'}: Verbindung fehlgeschlagen – Details unter ⚙ → Bluetooth-Protokoll`); }
+      }
+    } finally { st.busy=false; }
   };
-  dev.addEventListener('gattserverdisconnected', () => {
-    if(BT[kind]!==dev) return;
-    if(kind==='power'){ BT.ftmsCP=null; }
-    btLog(`${kind}: Verbindung getrennt`);
-    showBanner(`${dev.name||kind} getrennt – versuche neu zu verbinden …`);
-    tries=0; setTimeout(attempt, 800);
-  });
+  st.attempt = attempt;
+  if(!st.bound){ st.bound=true;
+    dev.addEventListener('gattserverdisconnected', () => {
+      const s=dev.__wk; if(BT[kind]!==dev || s.stopped) return;
+      if(kind==='power'){ BT.ftmsCP=null; }
+      const up = s.okAt ? (performance.now()-s.okAt)/1000 : 0, got = pkOf(kind)-(s.pk0||0);
+      btLog(`${kind}: Verbindung getrennt (nach ${up.toFixed(1)} s, ${got} Datenpakete)`);
+      s.quick = (up<6 && got===0) ? s.quick+1 : 0;
+      if(s.quick>=3){
+        s.stopped=true; setDot(dotId,'');
+        btLog(`⚠ ${kind}: „${dev.name||'?'}“ trennt sofort nach dem Verbinden, ohne Daten zu senden – Neuverbindung gestoppt.`);
+        btLog('  Typische Ursache: Gerät ist in iOS (Einstellungen → Bluetooth) gekoppelt oder mit einem anderen Gerät/einer App verbunden. Dort „Dieses Gerät ignorieren“, andere Verbindungen trennen, dann neu wählen.');
+        showBanner(`${dev.name||kind} trennt sofort wieder – in iOS-Einstellungen → Bluetooth „Ignorieren“ und neu verbinden (Details ⚙ → Protokoll)`);
+        return;
+      }
+      setDot(dotId,'wait');
+      showBanner(`${dev.name||kind} getrennt – versuche neu zu verbinden …`);
+      s.tries=0; setTimeout(()=>s.attempt(), 800 + 1500*s.quick);
+    });
+  }
   await attempt();
 }
 
@@ -468,7 +488,7 @@ async function connectHr(){
     btLog('hr: Geräteauswahl geöffnet');
     const dev = await navigator.bluetooth.requestDevice({filters:[{services:[U(0x180d)]}]});
     btLog(`hr: ausgewählt „${dev.name||'?'}“`);
-    if(BT.hr && BT.hr.gatt.connected) BT.hr.gatt.disconnect();
+    if(BT.hr && BT.hr!==dev && BT.hr.gatt.connected) BT.hr.gatt.disconnect();
     BT.hr = dev;
     await connectWithRetry(dev, async d => {
       const server = await d.gatt.connect(); btLog('  GATT verbunden');
