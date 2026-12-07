@@ -2517,6 +2517,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (ich && ich.gast && g[ich.name] !== ich.anzeige) { // Platz wurde freigegeben / neuer Tag
         abmelden(false);
         if (gastLink()) schrittGast(); else schrittName();
+        return;
+      }
+      // Gäste: einmal am Tag nach dem Abendessen fragen (falls noch offen)
+      if (ich && ich.gast && localStorage.getItem(LS_FRAGE) !== heute()) {
+        localStorage.setItem(LS_FRAGE, heute());
+        setTimeout(function () { if (window.ESKonto && window.ESKonto.frageAbend) window.ESKonto.frageAbend(); }, 300);
       }
     });
   }
